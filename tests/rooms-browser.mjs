@@ -17,6 +17,7 @@ if (live && (!live.startsWith('https://') || new globalThis.URL(live).origin !==
 let demo;
 let redis;
 let browser;
+let clockOffset = 0;
 const pageErrors = [];
 
 async function openBrowserPage() {
@@ -64,6 +65,58 @@ async function allNativeClosed(page) {
   ), undefined, { timeout: 6000 });
 }
 
+function observeExpiredSync(page) {
+  return page.waitForResponse(async (response) => {
+    const request = response.request();
+    return response.ok() && request.url().endsWith('/api/rooms') &&
+      request.postDataJSON()?.action === 'sync' && (await response.json()).signalingExpired === true;
+  }, { timeout: 15_000 });
+}
+
+async function checkSignalingExpiry(owner) {
+  const { page: waitingGuest } = await openBrowserPage();
+  // Hold the owner's polls so the guest can miss its offer, without faking signaling or WebRTC.
+  const holdOwnerSync = (route) => route.request().postDataJSON()?.action === 'sync'
+    ? route.abort() : route.continue();
+  await owner.route('**/api/rooms', holdOwnerSync);
+  await owner.getByRole('button', { name: 'Create room', exact: true }).click();
+  await match(owner, 'Guest seat', 'Waiting for a guest');
+  await join(waitingGuest, await owner.getByLabel('Share invitation').inputValue());
+  await match(waitingGuest, 'Activity', 'Joined room.');
+  await match(waitingGuest, 'Connection state', 'connecting');
+  const expires = observeExpiredSync(waitingGuest);
+  clockOffset += 120_000;
+  await expires;
+  await match(waitingGuest, 'Connection state', 'failed');
+  await match(waitingGuest, 'Activity', 'Connection setup expired. Select Reconnect to try again.');
+  await allNativeClosed(waitingGuest);
+  await observeExpiredSync(waitingGuest);
+  assert.equal(await waitingGuest.evaluate(() => globalThis.nativeRoomConnections.length), 1);
+
+  await owner.unroute('**/api/rooms', holdOwnerSync);
+  await waitingGuest.getByRole('button', { name: 'Reconnect', exact: true }).click();
+  await connected(owner, waitingGuest);
+  assert.equal(await waitingGuest.evaluate(() => globalThis.nativeRoomConnections.length), 2);
+  await send(waitingGuest, 'after signaling expiry recovery');
+  await owner.getByText('after signaling expiry recovery', { exact: true }).waitFor({ timeout: 5000 });
+
+  await Promise.all([owner, waitingGuest].map((page) => page.getByRole('button', { name: 'Mark ready' }).click()));
+  await Promise.all([owner, waitingGuest].map((page) => match(page, 'Readiness', 'Both ready')));
+  const normalExpiry = Promise.all([observeExpiredSync(owner), observeExpiredSync(waitingGuest)]);
+  clockOffset += 120_000;
+  await normalExpiry;
+  await connected(owner, waitingGuest);
+  await Promise.all([owner, waitingGuest].map((page) => match(page, 'Readiness', 'Both ready')));
+  assert.equal(await waitingGuest.evaluate(() => globalThis.nativeRoomConnections.length), 2);
+  await send(owner, 'after established mailbox expiry');
+  await waitingGuest.getByText('after established mailbox expiry', { exact: true }).waitFor({ timeout: 5000 });
+
+  await owner.getByRole('button', { name: 'Leave room', exact: true }).click();
+  await match(owner, 'Activity', 'Left room.');
+  await allNativeClosed(waitingGuest);
+  process.stdout.write('Rooms signaling expiry regression passed: missing offer, explicit reconnect, and normal expiry after connection.\n');
+}
+
 try {
   let store;
   if (!live && redisUrl) {
@@ -72,7 +125,7 @@ try {
     await redis.connect();
     store = createRedisStore({ command: (args) => redis.sendCommand([...args]), namespace: 'rooms-ui-' + randomUUID() });
   }
-  if (!live) demo = await serveRoomsDemo({ passphrase, store });
+  if (!live) demo = await serveRoomsDemo({ passphrase, store, now: () => Date.now() + clockOffset });
   browser = await chromium.launch({ channel: process.env.BACKYARD_BROWSER_CHANNEL });
   const [{ page: owner, context: ownerContext }, { page: guest, context: guestContext }, { page: third }] =
     await Promise.all([openBrowserPage(), openBrowserPage(), openBrowserPage()]);
@@ -135,6 +188,7 @@ try {
   await third.getByRole('heading', { name: 'Room', exact: true }).waitFor({ state: 'hidden', timeout: 15_000 });
   await allNativeClosed(owner);
   await allNativeClosed(third);
+  if (!live && !store) await checkSignalingExpiry(owner);
   assert.deepEqual(pageErrors, []);
   process.stdout.write('Rooms browser flow passed on Chromium ' + browser.version() + ' (' +
     (live ? 'hosted HTTPS' : store ? 'loopback, Redis' : 'loopback, memory') +

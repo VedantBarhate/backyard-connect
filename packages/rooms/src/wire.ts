@@ -31,6 +31,7 @@ export interface GuestAccess { roomId: string; token: string }
 export interface SyncReply extends RoomSnapshot {
   signals: SignalMessage[];
   nextCursor: number;
+  signalingExpired: boolean;
 }
 
 export function formatInvitation(roomId: string, token: string): string {

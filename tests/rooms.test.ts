@@ -144,10 +144,21 @@ describe('Rooms HTTP boundary', () => {
     const generation = attached.generation;
     const publish = () => request({ action: 'signal', roomId, generation, message: offer }, ownerHeaders);
     expect((await publish()).status).toBe(200);
+    const active = await request({ action: 'sync', roomId, generation, cursor: 0 }, guestHeaders);
+    expect(await active.json()).toMatchObject({ signals: [offer], nextCursor: 1, signalingExpired: false });
     now += 120_000;
     expect(await (await publish()).json()).toEqual({ error: 'mailbox-closed' });
     const expired = await request({ action: 'sync', roomId, generation, cursor: 0 }, guestHeaders);
-    expect(await expired.json()).toMatchObject({ signals: [] });
+    expect(await expired.json()).toMatchObject({ signals: [], signalingExpired: true });
+    const restart = await request({ action: 'restart', roomId, generation }, guestHeaders);
+    expect(await restart.json()).toMatchObject({ generation: generation + 1 });
+    const fresh = await request({ action: 'sync', roomId, generation, cursor: 1 }, guestHeaders);
+    expect(await fresh.json()).toMatchObject({
+      generation: generation + 1, signals: [], nextCursor: 0, signalingExpired: false,
+    });
+    now += 120_000;
+    const noOffer = await request({ action: 'sync', roomId, generation: generation + 1, cursor: 0 }, guestHeaders);
+    expect(await noOffer.json()).toMatchObject({ signals: [], nextCursor: 0, signalingExpired: true });
     now = created.room.expiresAtMs;
     expect((await request({ action: 'sync', roomId, generation, cursor: 0 }, guestHeaders)).status).toBe(401);
     expect((await request({ action: 'sync', roomId, generation, cursor: 0 }, ownerHeaders)).status).toBe(404);

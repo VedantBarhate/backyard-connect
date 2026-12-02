@@ -10,6 +10,11 @@ const MAX_BYTES = 384 * 1024;
 const PAGE_SIZE = 16;
 type Mailbox = { signals: SignalMessage[]; bytes: number };
 
+function windowDeadline(snapshot: RoomSnapshot): number | null {
+  const start = snapshot.generationStartedAtMs;
+  return start === null ? null : Math.min(start + TTL_MS, snapshot.room.expiresAtMs);
+}
+
 export function roomMailboxes(store: AtomicStore, now: () => number) {
   const records = createAtomicRecords(store, now);
   function key(snapshot: RoomSnapshot, seat: RoomSnapshot['seat']): string {
@@ -20,7 +25,8 @@ export function roomMailboxes(store: AtomicStore, now: () => number) {
     async publish(snapshot: RoomSnapshot, signal: SignalMessage): Promise<boolean> {
       const json = JSON.stringify(signal);
       const bytes = Buffer.byteLength(json, 'utf8');
-      const deadline = Math.min((snapshot.generationStartedAtMs ?? 0) + TTL_MS, snapshot.room.expiresAtMs);
+      const deadline = windowDeadline(snapshot);
+      if (deadline === null) return false;
       return records.update<Mailbox, boolean>(key(snapshot, snapshot.seat), (entry, at) => {
         const data = entry?.value ?? { signals: [], bytes: 0 };
         if (data.signals.some((previous) => JSON.stringify(previous) === json)) return { result: true };
@@ -38,10 +44,15 @@ export function roomMailboxes(store: AtomicStore, now: () => number) {
     },
 
     async read(snapshot: RoomSnapshot, after: number) {
+      const deadline = windowDeadline(snapshot);
+      if (deadline === null) return { signals: [], nextCursor: after, signalingExpired: false };
+      const expired = { signals: [], nextCursor: after, signalingExpired: true };
+      if (now() >= deadline) return expired;
       const remoteSeat = snapshot.seat === 'owner' ? 'guest' : 'owner';
       const remote = await records.read<Mailbox>(key(snapshot, remoteSeat));
+      if (now() >= deadline) return expired;
       const signals = remote?.value.signals.slice(after, after + PAGE_SIZE) ?? [];
-      return { signals, nextCursor: after + signals.length };
+      return { signals, nextCursor: after + signals.length, signalingExpired: false };
     },
   };
 }

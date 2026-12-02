@@ -151,6 +151,8 @@ class BrowserRoom implements RoomSession {
   private timer: ReturnType<typeof setTimeout> | undefined;
   private failureDelay = 250;
   private cursor = 0;
+  private established = false;
+  private expiredGeneration: number | undefined;
 
   constructor(
     snapshot: RoomSnapshot,
@@ -231,10 +233,11 @@ class BrowserRoom implements RoomSession {
     this.receive = undefined;
     const current = this.peer;
     this.peer = undefined;
+    this.established = false;
     current?.disconnect();
   }
 
-  private apply(snapshot: RoomSnapshot): boolean {
+  private apply(snapshot: RoomSnapshot, signalingExpired = false): boolean {
     if (this.life.signal.aborted || snapshot.generation < this.snapshot.generation) return false;
     const previous = this.snapshot;
     if (snapshot.generation !== previous.generation || !snapshot.room.guestPresent) {
@@ -246,7 +249,14 @@ class BrowserRoom implements RoomSession {
     if (this.life.signal.aborted) return false;
     if (!snapshot.room.guestPresent) {
       this.transition('connecting');
-    } else if (!this.wire && snapshot.generationStartedAtMs !== null) {
+    } else if (signalingExpired && !this.established) {
+      if (this.expiredGeneration !== snapshot.generation) {
+        this.expiredGeneration = snapshot.generation;
+        this.stopPeer();
+        this.transition('failed');
+        report(this.errorListeners, { code: 'signaling', message: 'signaling-window-expired' });
+      }
+    } else if (!this.wire && this.expiredGeneration !== snapshot.generation && snapshot.generationStartedAtMs !== null) {
       this.attach(snapshot.generation);
     }
     return true;
@@ -268,7 +278,11 @@ class BrowserRoom implements RoomSession {
       this.peer = peer;
       peer.onMessage((payload, delivery) => { if (!signal.aborted) report(this.messageListeners, payload, delivery); });
       peer.onError((error) => { if (!signal.aborted) report(this.errorListeners, error); });
-      peer.onStateChange((state) => { if (!signal.aborted) this.transition(state === 'closed' ? 'disconnected' : state); });
+      peer.onStateChange((state) => {
+        if (signal.aborted) return;
+        if (state === 'connected') this.established = true;
+        this.transition(state === 'closed' ? 'disconnected' : state);
+      });
       this.transition('connecting');
       if (this.seat === 'owner') void peer.start().catch(() => {});
     } catch {
@@ -307,7 +321,7 @@ class BrowserRoom implements RoomSession {
       const reply = await this.request<SyncReply>({
         action: 'sync', roomId: this.room.roomId, generation: this.snapshot.generation, cursor: this.cursor,
       }, this.life.signal);
-      if (this.apply(reply)) {
+      if (this.apply(reply, reply.signalingExpired)) {
         this.cursor = reply.nextCursor;
         for (const signal of reply.signals) this.receive?.(signal);
       }

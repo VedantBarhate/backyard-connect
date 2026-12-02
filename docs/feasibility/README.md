@@ -1,5 +1,7 @@
 # Infrastructure feasibility checks
 
+Live infrastructure verification is pending for Stage 7. This includes the Vercel and Upstash deployment, live cross-origin behavior, external STUN and TURN, and separate-network paths. Dedicated WebRTC control-channel evaluation and mailbox performance optimization are also deferred to Stage 7.
+
 The Stage 1 probe exchanges a fixed sample and uses a disposable token. The hosted fixture exercises Vercel Functions, Upstash's REST API, and a browser calling a second origin. It does not implement application signaling or production admission.
 
 ## Local browser and ICE

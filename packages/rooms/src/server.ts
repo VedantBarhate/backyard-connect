@@ -173,7 +173,9 @@ export function createRoomsHandler({ backend, store, origin, rateLimitSubject, n
             case 'sync': {
               await throttle('rooms-sync', subject, 300);
               const cursor = input.generation === snapshot.generation ? input.cursor : 0;
-              const batch = snapshot.room.guestPresent ? await mailboxes.read(snapshot, cursor) : { signals: [], nextCursor: 0 };
+              const batch = snapshot.room.guestPresent
+                ? await mailboxes.read(snapshot, cursor)
+                : { signals: [], nextCursor: 0, signalingExpired: false };
               return json({ ...snapshot, ...batch });
             }
             case 'signal':

@@ -2,7 +2,7 @@
 
 **Date** 2026-12-03
 
-**Status** Rooms implemented and verified on one local instance with real browser peers. The live Vercel and Upstash exit check remains pending.
+**Status** Rooms implemented and verified on one local instance with real browser peers. Live Vercel, hosted Upstash, external STUN and TURN, and separate-network checks are deferred to Stage 7.
 
 ## Implementation completed
 
@@ -49,7 +49,26 @@ Executed on Windows with Node.js 24.13.0, pnpm 10.28.2, and installed headless C
 
 The Rooms browser workflow uses isolated owner, guest, and rejected guest contexts. It verifies account-free guest entry, text in both directions, binary delivery, readiness, ping, reload/reconnect and another message, closing native peers, and inviting a replacement guest. Local results establish the workflow on one machine.
 
-## Hosted checks and manual actions
+## Signaling-window expiry follow-up
+
+The server reports expiry from the same generation deadline used for mailbox writes. If setup expires before a peer connects, Rooms closes the unfinished peer, reports `signaling-window-expired`, and keeps the room available for explicit reconnect. Observing the same expired generation again leaves the failed state in place. The existing reconnect action opens a new generation. After a peer has connected, normal mailbox expiry leaves its data channel and readiness intact.
+
+The change is limited to the Rooms mailbox response and browser lifecycle, the demo message, and the HTTP and browser regression tests. The Core transport, room generation and credential model, Redis adapter, and restart endpoint are reused.
+
+| Local follow-up check | Result |
+| --- | --- |
+| `pnpm check` | Passed lint, workspace builds, both type checks, and all 29 default tests. The Rooms HTTP test now covers expiry with an empty mailbox, authoritative expiry after writes, and cursor reset on a fresh generation. Seven optional Redis variants were skipped in this local follow-up. |
+| `pnpm test:rooms` | Passed in headless Chrome with memory storage. The test held the owner's polls until the guest's offer window expired, verified the failed peer closed and stayed closed, then used **Reconnect** and exchanged data. It also verified that normal mailbox expiry preserves the established connection and both readiness flags. |
+| `pnpm test:browser` | Passed the standalone Core browser suite, including manual signaling, the custom adapter, buffering, and cleanup. |
+
+## Alternative repository comparison
+
+Reviewed `VedantBarhate/bkyrd-conn` at `58d6fdc`. Its reusable HTTP mailbox and compatibility check before seat reservation are the relevant design references. Our generation isolation, bounded polling and storage, scoped authentication, exact-retry admission, and atomic readiness and restart remain the baseline. [Alternative HTTP mailbox](https://github.com/VedantBarhate/bkyrd-conn/blob/58d6fdc08c895f81508fc56fbdc2951266c91bf0/packages/core/src/http-signaling.ts) · [Alternative compatibility check](https://github.com/VedantBarhate/bkyrd-conn/blob/58d6fdc08c895f81508fc56fbdc2951266c91bf0/packages/core/src/server/coordinator.ts#L176-L215)
+
+- **Stage 5** Extract shared mailbox behavior from Rooms when Federation becomes the second consumer. Validate protocol and application compatibility before consuming the invitation. Use the alternative Federation architecture and Smart Room Codes as references. [Stage 5 carry-forward](../../ROADMAP.md#stage-5-carry-forward)
+- **Stage 7** Evaluate a dedicated WebRTC control channel only after measuring control latency under traffic. Evaluate mailbox optimization against measured request and Redis costs. The alternative's separate control stream and Redis append path are candidates for measurement. [Stage 7 carry-forward](../../ROADMAP.md#stage-7-carry-forward) · [Alternative control stream](https://github.com/VedantBarhate/bkyrd-conn/blob/58d6fdc08c895f81508fc56fbdc2951266c91bf0/packages/core/src/peer.ts#L157-L199) · [Alternative Redis append path](https://github.com/VedantBarhate/bkyrd-conn/blob/58d6fdc08c895f81508fc56fbdc2951266c91bf0/adapters/redis/src/index.ts#L194-L232)
+
+## Hosted checks and manual actions for Stage 7
 
 Use the [Rooms deployment guide](../../examples/rooms-demo/README.md#deploy-one-vercel-project-with-upstash) to import one disposable Vercel project with `examples/rooms-demo` as the root. Enable workspace source access, use Node.js 24, connect one Upstash primary, and supply the owner verifier, guest key, Redis namespace and REST credentials, and exact HTTPS origin. Your test guest needs access to the same public origin without a Vercel sign-in.
 
@@ -62,4 +81,4 @@ Run the live browser workflow and negative checks with distinct browser contexts
 - Rooms enforces authorization and expiry for the HTTP workflow. The two cooperating clients close their WebRTC sessions on leave or expiry.
 - The Vercel config and browser build are prepared locally. Deployment protection, live Upstash REST consistency and latency, external ICE paths, and hosted usage remain unverified.
 
-The local Stage 4 work passed. A real two-browser Vercel session is still required for the hosted exit check. Stage 5 work awaits explicit approval.
+Stage 4 local implementation is accepted. A live two-browser Vercel session remains on the Stage 7 verification list. Stage 5 awaits explicit approval.

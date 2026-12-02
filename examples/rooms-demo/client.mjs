@@ -18,6 +18,7 @@ const descriptions = {
   unavailable: 'The Rooms service is temporarily unavailable.',
   'not-found': 'This room has ended.',
   'room-expired': 'This room has expired.',
+  'signaling-window-expired': 'Connection setup expired. Select Reconnect to try again.',
 };
 const notice = (message) => { byId('notice').textContent = message; };
 
