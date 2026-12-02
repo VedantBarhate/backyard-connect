@@ -15,7 +15,10 @@
     "probe:browser": "node docs/feasibility/browser-probe.mjs",
     "demo:p2p": "pnpm build && node examples/basic-p2p/serve.mjs",
     "test:browser": "node tests/core-browser.mjs",
-    "test:redis": "node tests/require-redis.mjs && vitest run tests/backend.test.ts"
+    "test:redis": "node tests/require-redis.mjs && vitest run tests/backend.test.ts",
+    "demo:rooms": "pnpm build && node examples/rooms-demo/serve.mjs",
+    "test:rooms": "node tests/rooms-browser.mjs",
+    "rooms:secrets": "node examples/rooms-demo/secrets.mjs"
   },
   "devDependencies": {
     "@backyard-connect/core": "workspace:*",
@@ -30,6 +33,7 @@
     "@backyard-connect/memory": "workspace:*",
     "@backyard-connect/redis": "workspace:*",
     "@types/node": "24.10.1",
-    "redis": "5.10.0"
+    "redis": "5.10.0",
+    "@backyard-connect/rooms": "workspace:*"
   }
 }

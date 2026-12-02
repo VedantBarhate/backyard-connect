@@ -20,6 +20,9 @@ importers:
       '@backyard-connect/redis':
         specifier: workspace:*
         version: link:adapters/redis
+      '@backyard-connect/rooms':
+        specifier: workspace:*
+        version: link:packages/rooms
       '@eslint/js':
         specifier: 10.0.1
         version: 10.0.1(eslint@10.16.0)
@@ -60,6 +63,25 @@ importers:
         specifier: workspace:*
         version: link:../../packages/core
 
+  examples/rooms-demo:
+    dependencies:
+      '@backyard-connect/core':
+        specifier: workspace:*
+        version: link:../../packages/core
+      '@backyard-connect/memory':
+        specifier: workspace:*
+        version: link:../../adapters/memory
+      '@backyard-connect/redis':
+        specifier: workspace:*
+        version: link:../../adapters/redis
+      '@backyard-connect/rooms':
+        specifier: workspace:*
+        version: link:../../packages/rooms
+    devDependencies:
+      esbuild:
+        specifier: 0.28.2
+        version: 0.28.2
+
   packages/core:
     dependencies:
       '@backyard-connect/protocol':
@@ -68,6 +90,18 @@ importers:
 
   packages/protocol:
     dependencies:
+      zod:
+        specifier: 4.3.6
+        version: 4.3.6
+
+  packages/rooms:
+    dependencies:
+      '@backyard-connect/core':
+        specifier: workspace:*
+        version: link:../core
+      '@backyard-connect/protocol':
+        specifier: workspace:*
+        version: link:../protocol
       zod:
         specifier: 4.3.6
         version: 4.3.6

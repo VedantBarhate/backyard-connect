@@ -9,5 +9,9 @@ export type { MemoryStore } from '@backyard-connect/memory';
 // @ts-expect-error The Redis adapter is a Node-only entry point.
 export type { RedisOptions } from '@backyard-connect/redis';
 
+// @ts-expect-error The Rooms server cannot be imported in a browser build.
+export type { RoomsHandlerOptions } from '@backyard-connect/rooms/server';
+
+export { createRoomsClient } from '@backyard-connect/rooms';
 export type BrowserSession = ConnectedSession;
 export const browserSignalSchema = signalMessageSchema;

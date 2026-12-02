@@ -6,7 +6,7 @@ Backyard Connect targets two online browsers exchanging text, JSON, or binary da
 | --- | --- | --- |
 | Protocol | Versioned signaling messages and runtime schemas | Workspace package with SDP and ICE schemas |
 | Core | Shared browser session and signaling contracts, plus separate backend ports | Standalone browser WebRTC transport and a separate Node backend service |
-| Rooms | Owner invites a guest to a private room hosted by one deployment | Specified for Stage 4 |
+| Rooms | Owner invites a guest to a private room hosted by one deployment | Single-instance Rooms browser client and Node handler |
 | Federation | Smart Room Code discovery and cross-instance admission through the room creator | Specified for Stage 5 |
 | Public SDK | Independent Core, Rooms, and Federation entry points with a common connected-session contract | Public distribution layout deferred |
 | Adapters | Storage and host integrations that implement shared contracts | Memory and Redis adapters, plus the isolated Vercel feasibility probe |
@@ -21,4 +21,4 @@ Rooms participants open the same deployment. Federation participants stay on the
 - `SignalingTransport` sends or subscribes to versioned signaling envelopes. Manual exchange and caller-provided signaling remain available to standalone Core. The caller supplies signaling delivery and authentication as appropriate.
 - `RoomAdmissionStore` checks the invite digest and expiry, consumes the invitation, and reserves the guest seat in one operation. An exact authorized retry can retrieve the existing reservation with the scoped retry proof. Room/session credentials are handled at the service boundary. See the [wire contract](docs/protocol.md) and [threat model](docs/threat-model.md).
 
-The browser session and Node backend can run independently. The backend service uses one versioned record per room to couple invitation consumption, guest reservation, and readiness updates. See the [Core usage guide](examples/basic-p2p/README.md), [backend guide](docs/backend.md), and [roadmap](ROADMAP.md).
+The browser session and Node backend can run independently. Rooms composes those interfaces through a same-origin API and expiring, per-generation signaling mailboxes, with a loopback demo and Vercel configuration. The backend service uses one versioned record per room to couple invitation consumption, guest reservation, and readiness updates. See the [Core usage guide](examples/basic-p2p/README.md), [backend guide](docs/backend.md), and [roadmap](ROADMAP.md).

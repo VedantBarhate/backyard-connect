@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Backyard Rooms</title>
+  <link rel="stylesheet" href="/style.css">
+</head>
+<body>
+  <main>
+    <header><h1>Backyard Rooms</h1><p>Host a private room or join with an invitation from its owner.</p></header>
+    <div class="entry">
+      <section>
+        <h2>Host a room</h2>
+        <form id="login">
+          <label for="passphrase">Owner passphrase</label>
+          <input id="passphrase" type="password" autocomplete="current-password" required>
+          <button type="submit">Sign in</button>
+        </form>
+        <button type="button" id="create" disabled>Create room</button>
+        <button type="button" id="logout" disabled>Sign out</button>
+      </section>
+      <section>
+        <h2>Join a room</h2>
+        <form id="join">
+          <label for="invite">Invitation code</label>
+          <input id="invite" type="password" spellcheck="false" autocomplete="off" required>
+          <button type="submit">Join room</button>
+        </form>
+      </section>
+    </div>
+    <p><output id="notice" aria-label="Activity" aria-live="polite"></output></p>
+    <section id="session" hidden>
+      <h2>Room</h2>
+      <p>Connection <output id="state" aria-label="Connection state">connecting</output></p>
+      <p><output id="guests" aria-label="Guest seat"></output> · <output id="readiness" aria-label="Readiness"></output></p>
+      <div id="share" hidden>
+        <label for="share-code">Share invitation</label>
+        <input id="share-code" readonly autocomplete="off">
+        <button type="button" id="renew">New invitation</button>
+      </div>
+      <div class="actions">
+        <button type="button" id="ready">Mark ready</button>
+        <button type="button" id="reconnect">Reconnect</button>
+        <button type="button" id="leave">Leave room</button>
+      </div>
+      <form id="send">
+        <label for="message">Message</label>
+        <input id="message" autocomplete="off" required>
+        <button type="submit" id="send-text">Send text</button>
+      </form>
+      <button type="button" id="send-binary">Send sample bytes</button>
+      <button type="button" id="ping">Ping</button>
+      <h3>Received</h3>
+      <ul id="messages"></ul>
+    </section>
+  </main>
+  <script type="module" src="/client.js"></script>
+</body>
+</html>

@@ -25,6 +25,8 @@ Run `pnpm demo:p2p` and open the printed loopback URL in two browser tabs. Excha
 
 See the [Core usage guide](examples/basic-p2p/README.md) for the full demo, signaling adapter, and browser test instructions.
 
+To try owner login, guest invitations, and automatic WebRTC signaling, use the [Rooms demo](examples/rooms-demo/README.md).
+
 For Node.js applications, the [Core backend guide](docs/backend.md) covers owner sessions, room admission, readiness, rate limits, and the memory and Redis adapters.
 
 See the [handoff](BACKYARD_CONTEXT.md), [architecture](ARCHITECTURE.md), [roadmap](ROADMAP.md), and [current progress](PROGRESS.md).

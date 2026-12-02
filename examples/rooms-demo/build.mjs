@@ -1,0 +1,37 @@
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import process from 'node:process';
+import { fileURLToPath, pathToFileURL, URL } from 'node:url';
+import { build } from 'esbuild';
+
+export const pageHeaders = {
+  'Content-Security-Policy': "default-src 'self'; script-src 'self'; style-src 'self'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'; object-src 'none'",
+  'Referrer-Policy': 'no-referrer',
+  'X-Content-Type-Options': 'nosniff',
+};
+
+export async function roomAssets() {
+  const stun = (process.env.BACKYARD_ROOMS_STUN_URLS ?? '').split(',').map((value) => value.trim()).filter(Boolean);
+  if (stun.length > 8 || stun.some((value) => !/^stuns?:[A-Za-z0-9.:[\]-]+$/.test(value))) {
+    throw new Error('BACKYARD_ROOMS_STUN_URLS accepts public STUN URLs only');
+  }
+  const [index, style, script] = await Promise.all([
+    readFile(new URL('index.html', import.meta.url)),
+    readFile(new URL('style.css', import.meta.url)),
+    build({
+      entryPoints: [fileURLToPath(new URL('client.mjs', import.meta.url))],
+      platform: 'browser', bundle: true, format: 'esm', write: false,
+      define: { 'globalThis.BACKYARD_ROOMS_STUN_URLS': JSON.stringify(stun) },
+    }),
+  ]);
+  return {
+    'index.html': { type: 'text/html; charset=utf-8', bytes: index },
+    'style.css': { type: 'text/css; charset=utf-8', bytes: style },
+    'client.js': { type: 'text/javascript; charset=utf-8', bytes: script.outputFiles[0].contents },
+  };
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  const dist = new URL('dist/', import.meta.url);
+  await mkdir(dist, { recursive: true });
+  for (const [name, { bytes }] of Object.entries(await roomAssets())) await writeFile(new URL(name, dist), bytes);
+}

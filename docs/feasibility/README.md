@@ -43,3 +43,9 @@ Vercel now supports WebSockets on Functions subject to their limits and pricing.
 5. Remove test credentials and disposable resources when finished. The test suite uses random namespaces and expiring records.
 
 Upstash documents eventual consistency and separate read regions. Verify immediate visibility after writes and revocations across independent clients. Do not use a replica path that returns stale authorization records. [Upstash consistency](https://upstash.com/docs/redis/features/consistency) · [Upstash read regions](https://upstash.com/docs/redis/features/globaldatabase)
+
+## Stage 4 hosted Rooms
+
+Use the [Rooms deployment guide](../../examples/rooms-demo/README.md#deploy-one-vercel-project-with-upstash) for a single Vercel project and one Upstash primary. The same browser suite can target a disposable HTTPS instance. Record two independent browser contexts, owner login, guest access without a Vercel account, one guest seat, expired and replayed invitations, text and binary exchange, readiness, reconnect, and leave.
+
+Record deployment region, scrypt timing, ICE candidate types and network conditions, setup API request counts, and Redis command volume. Validate revocation across separate workers, any deployment-protection impact, and the local-versus-hosted differences. These hosted checks and the previous cross-origin, external STUN, forced TURN and cross-network checks remain pending.

@@ -37,6 +37,12 @@ export interface RoomView {
   allReady: boolean;
 }
 
+export interface RoomConnection {
+  room: RoomView;
+  seat: 'owner' | 'guest';
+  generation: number;
+  generationStartedAtMs: number | null;
+}
 export interface Invitation { token: string; expiresAtMs: number }
 export interface CreatedRoom { room: RoomView; invitation: Invitation }
 export type GuestJoinResult =
@@ -51,7 +57,10 @@ export interface Backend extends RoomAdmissionStore {
   renewInvitation(ownerToken: string, roomId: string): Promise<Invitation>;
   joinRoom(request: { roomId: string; invitationToken: string; retryProof: string; rateLimitSubject: string }): Promise<GuestJoinResult>;
   getRoom(roomId: string, credential: string): Promise<RoomView>;
-  setReady(roomId: string, credential: string, ready: boolean): Promise<RoomView>;
+  getRoomConnection(roomId: string, credential: string): Promise<RoomConnection>;
+  restartRoomConnection(roomId: string, credential: string, generation: number): Promise<RoomConnection>;
+  leaveGuest(roomId: string, guestToken: string): Promise<void>;
+  setReady(roomId: string, credential: string, ready: boolean, generation?: number): Promise<RoomView>;
   closeRoom(ownerToken: string, roomId: string): Promise<boolean>;
 }
 
@@ -59,6 +68,8 @@ interface Room {
   inviteDigest: string;
   inviteExpiresAtMs: number;
   ownerReady: boolean;
+  generation?: number;
+  generationStartedAtMs?: number;
   guest?: {
     reservationId: string;
     retryProofDigest: string;
@@ -179,15 +190,34 @@ export function createBackend(options: BackendOptions): Backend {
         result: { status: 'reserved', reservationId, expiresAtMs: entry.expiresAtMs },
         next: { value: {
           ...room,
+          generation: (room.generation ?? 0) + 1,
+          generationStartedAtMs: at,
           guest: { reservationId, tokenDigest, retryProofDigest, keyFingerprint, ready: false },
         }, expiresAtMs: entry.expiresAtMs, commitBeforeMs: room.inviteExpiresAtMs },
       };
     });
   }
 
+  function connection(roomId: string, room: Room, expiresAtMs: number, seat: RoomConnection['seat']): RoomConnection {
+    return {
+      room: view(roomId, room, expiresAtMs), seat, generation: room.generation ?? 0,
+      generationStartedAtMs: room.generationStartedAtMs ?? null,
+    };
+  }
+
+  async function getRoomConnection(roomId: string, credential: string): Promise<RoomConnection> {
+    const recordKey = roomKey(roomId);
+    const seat = await authorizeRoom(credential);
+    const entry = await storage.read<Room>(recordKey);
+    checkRoom(entry?.value, seat, credential);
+    if (!entry) throw new BackendError('not-found', 'Room is closed or expired');
+    return connection(roomId, entry.value, entry.expiresAtMs, seat);
+  }
+
   return {
     requireOwner,
     reserveGuest,
+    getRoomConnection,
 
     async authenticateOwner({ passphrase, rateLimitSubject }) {
       validatePassphrase(passphrase);
@@ -271,18 +301,47 @@ export function createBackend(options: BackendOptions): Backend {
     },
 
     async getRoom(roomId, credential) {
-      const recordKey = roomKey(roomId);
-      const seat = await authorizeRoom(credential);
-      const entry = await storage.read<Room>(recordKey);
-      if (!entry) {
-        if (seat === 'guest') throw new BackendError('unauthorized', 'Valid room session required');
-        throw new BackendError('not-found', 'Room is closed or expired');
-      }
-      checkRoom(entry.value, seat, credential);
-      return view(roomId, entry.value, entry.expiresAtMs);
+      return (await getRoomConnection(roomId, credential)).room;
     },
 
-    async setReady(roomId, credential, ready) {
+    async restartRoomConnection(roomId, credential, generation) {
+      const recordKey = roomKey(roomId);
+      integer(generation, 0, Number.MAX_SAFE_INTEGER, 'Room generation');
+      const seat = await authorizeRoom(credential);
+      return storage.update<Room, RoomConnection>(recordKey, (entry, at) => {
+        checkRoom(entry?.value, seat, credential);
+        if (!entry) throw new BackendError('not-found', 'Room is closed or expired');
+        const room = entry.value;
+        if (!room.guest || generation !== (room.generation ?? 0)) {
+          return { result: connection(roomId, room, entry.expiresAtMs, seat) };
+        }
+        const updated: Room = {
+          ...room, generation: generation + 1, generationStartedAtMs: at, ownerReady: false,
+          guest: { ...room.guest, ready: false },
+        };
+        return {
+          result: connection(roomId, updated, entry.expiresAtMs, seat),
+          next: { value: updated, expiresAtMs: entry.expiresAtMs },
+        };
+      });
+    },
+
+    async leaveGuest(roomId, guestToken) {
+      const recordKey = roomKey(roomId);
+      if (!hasKind(guestToken, 'guest')) throw new BackendError('unauthorized', 'Valid room session required');
+      await storage.update<Room, void>(recordKey, (entry) => {
+        checkRoom(entry?.value, 'guest', guestToken);
+        if (!entry) throw new BackendError('not-found', 'Room is closed or expired');
+        const room = entry.value;
+        const updated: Room = {
+          inviteDigest: room.inviteDigest, inviteExpiresAtMs: 0, ownerReady: false,
+          generation: (room.generation ?? 0) + 1,
+        };
+        return { result: undefined, next: { value: updated, expiresAtMs: entry.expiresAtMs } };
+      });
+    },
+
+    async setReady(roomId, credential, ready, generation) {
       if (typeof ready !== 'boolean') throw new BackendError('invalid-input', 'Readiness must be boolean');
       const recordKey = roomKey(roomId);
       const seat = await authorizeRoom(credential);
@@ -294,7 +353,8 @@ export function createBackend(options: BackendOptions): Backend {
         const room = entry.value;
         checkRoom(room, seat, credential);
         const guest = room.guest;
-        if ((seat === 'owner' ? room.ownerReady : guest?.ready) === ready) {
+        if ((generation !== undefined && generation !== (room.generation ?? 0)) ||
+            (seat === 'owner' ? room.ownerReady : guest?.ready) === ready) {
           return { result: view(roomId, room, entry.expiresAtMs) };
         }
         const updated = seat === 'owner' ? { ...room, ownerReady: ready }

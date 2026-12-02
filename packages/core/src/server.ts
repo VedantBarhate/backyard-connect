@@ -1,9 +1,9 @@
 export { createBackend } from './server-backend.js';
-export type { Backend, BackendOptions, BackendPolicy, CreatedRoom, GuestJoinResult, Invitation, OwnerSession, RoomView } from './server-backend.js';
+export type { Backend, BackendOptions, BackendPolicy, CreatedRoom, GuestJoinResult, Invitation, OwnerSession, RoomConnection, RoomView } from './server-backend.js';
 export { createAdmissionRetryProof, createGuestTokenKey, createPassphraseVerifier, verifyPassphrase } from './server-credentials.js';
 export { createRateLimiter } from './server-rate-limit.js';
 export type { RateLimitPolicy, RateLimitResult } from './server-rate-limit.js';
-export { BackendError } from './server-storage.js';
+export { BackendError, records as createAtomicRecords } from './server-storage.js';
 export type { AtomicStore, BackendErrorCode, StoreReplacement } from './server-storage.js';
 
 export interface GuestReservation {

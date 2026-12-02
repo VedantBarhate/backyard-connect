@@ -21,6 +21,8 @@ jobs:
         run: pnpm exec playwright install --with-deps chromium
       - if: runner.os == 'Linux'
         run: pnpm test:browser
+      - if: runner.os == 'Linux'
+        run: pnpm test:rooms
   redis-contract:
     runs-on: ubuntu-latest
     services:
