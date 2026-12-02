@@ -1,0 +1,24 @@
+# Architecture
+
+Backyard Connect targets two online browsers exchanging text, JSON, or binary data through WebRTC. The application developer chooses a connection workflow. Applications own their data formats, readiness policy, and user interface.
+
+| Layer | Responsibility | Stage 1 state |
+| --- | --- | --- |
+| Protocol | Versioned signaling messages and runtime schemas | Workspace package with SDP and ICE schemas |
+| Core | Shared browser session and signaling contracts, plus separate backend ports | Workspace package with TypeScript contracts |
+| Rooms | Owner invites a guest to a private room hosted by one deployment | Specified for Stage 4 |
+| Federation | Smart Room Code discovery and cross-instance admission through the room creator | Specified for Stage 5 |
+| Public SDK | Independent Core, Rooms, and Federation entry points with a common connected-session contract | Public distribution layout deferred |
+| Adapters | Storage and host integrations that implement shared contracts | Isolated provider experiment, production adapters deferred |
+
+The dependency direction is Protocol → Core → Rooms/Federation → SDK, from dependency to consumer. Provider adapters consume server contracts. Core's browser entry has no runtime dependencies. Its `/server` entry is exposed under the Node export condition. The workspace package names are private. A clean consumer installation in Stage 6 will inform the npm distribution layout.
+
+Rooms participants open the same deployment. Federation participants stay on their respective deployments. The joining browser contacts the creator's HTTPS signaling API. The creator owns the room record and guest reservation. Browser peers exchange application data directly when ICE finds a path, or through a configured TURN relay.
+
+## Stage 1 contracts
+
+- `ConnectedSession` reports state, message and error events, and available delivery modes. Reliable ordered delivery is the default. An optional unreliable mode must be discoverable. A successful send means local acceptance, and payload size or backpressure can cause a typed rejection. Handlers return unsubscribe functions. Closing the session releases resources and stops further sends.
+- `SignalingTransport` sends or subscribes to versioned signaling envelopes. Manual exchange and caller-provided signaling remain available to standalone Core. The caller supplies signaling delivery and authentication as appropriate.
+- `RoomAdmissionStore` checks the invite digest and expiry, consumes the invitation, and reserves the guest seat in one operation. An exact authorized retry can retrieve the existing reservation with the scoped retry proof. Room/session credentials are handled at the service boundary. See the [wire contract](docs/protocol.md) and [threat model](docs/threat-model.md).
+
+The TypeScript interfaces describe the boundary for subsequent stages. See the [roadmap](ROADMAP.md) for implementation milestones.

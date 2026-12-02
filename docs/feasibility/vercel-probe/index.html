@@ -1,0 +1,19 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <title>Backyard Connect signaling probe</title>
+</head>
+<body>
+  <h1>Signaling probe</h1>
+  <form>
+    <label>Mailbox origin <input type="url" name="origin" required></label>
+    <label>Disposable probe token <input type="password" name="token" autocomplete="off" required></label>
+    <button type="submit">Run probe</button>
+  </form>
+  <pre aria-live="polite"></pre>
+  <script type="module" src="./client.mjs"></script>
+</body>
+</html>

@@ -1,6 +1,6 @@
 # Backyard Connect
 
-Backyard Connect is a planned, self-hostable TypeScript toolkit for private, real-time communication between two browsers. It uses WebRTC data channels to carry application messages.
+Backyard Connect is a self-hostable TypeScript toolkit in development for private, real-time communication between two browsers. Its architecture uses WebRTC data channels to carry application messages.
 
 - **Core** provides peer transport for applications that supply their own signaling.
 - **Rooms** lets an owner invite a guest to a private room on one deployment.
@@ -8,6 +8,17 @@ Backyard Connect is a planned, self-hostable TypeScript toolkit for private, rea
 
 Application developers choose the connection module that fits their app. The design supports independent hosting without a central Backyard-operated service.
 
-The project is in the planning stage. See [BACKYARD_CONTEXT.md](BACKYARD_CONTEXT.md) for the architecture, roadmap, and development workflow.
+## Development
+
+Use the Node.js version in [.node-version](.node-version) and the pnpm version in [package.json](package.json).
+
+```sh
+pnpm install --frozen-lockfile
+pnpm check
+```
+
+`pnpm check` runs lint, the workspace build, type checks, and smoke tests. The workspace build generates the package exports used by the type checks and tests.
+
+See the [handoff](BACKYARD_CONTEXT.md), [architecture](ARCHITECTURE.md), [roadmap](ROADMAP.md), and [current progress](PROGRESS.md).
 
 Licensed under the [MIT License](LICENSE).
