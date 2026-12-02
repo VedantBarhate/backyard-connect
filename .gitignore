@@ -1,0 +1,25 @@
+# Dependencies and package-manager caches
+node_modules/
+.pnpm-store/
+.npm/
+
+# Build and test output
+dist/
+build/
+coverage/
+*.tsbuildinfo
+test-results/
+playwright-report/
+playwright/.cache/
+
+# Local configuration and credentials
+.env
+.env.*
+!.env.example
+.vercel/
+
+# Logs and local editor or OS files
+*.log
+.vscode/*.local.json
+.DS_Store
+Thumbs.db
