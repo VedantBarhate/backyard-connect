@@ -20,7 +20,7 @@ playwright/.cache/
 
 # Logs and local editor or OS files
 *.log
-.vscode/
+vscode/
 .vscode/*.local.json
 .DS_Store
 Thumbs.db
