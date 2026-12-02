@@ -1,6 +1,6 @@
-# Stage 1 feasibility checks
+# Infrastructure feasibility checks
 
-The probe exchanges a fixed sample and uses a disposable token. The hosted fixture exercises Vercel Functions, Upstash's REST API, and a browser calling a second origin. It does not implement application signaling or production admission.
+The Stage 1 probe exchanges a fixed sample and uses a disposable token. The hosted fixture exercises Vercel Functions, Upstash's REST API, and a browser calling a second origin. It does not implement application signaling or production admission.
 
 ## Local browser and ICE
 
@@ -33,3 +33,13 @@ Use two disposable Vercel Hobby projects for personal testing. Configure both to
 6. Remove the disposable deployments, database, and tokens when finished. The probe token is reusable after the fixed record expires. This tests a single atomic `SET NX EX` and key expiration. Production one-time admission also needs invitation expiry, one-time consumption across retries, and atomic guest-seat reservation.
 
 Vercel now supports WebSockets on Functions subject to their limits and pricing. The HTTPS probe keeps the first comparison small and measures the usage baseline for short-lived signaling. [Vercel WebSocket release](https://vercel.com/changelog/websocket-support-is-now-generally-available) · [Vercel Hobby plan](https://vercel.com/docs/plans/hobby) · [Upstash REST API](https://upstash.com/docs/redis/features/restapi)
+
+## Stage 3 storage contract on Upstash
+
+1. Attach a disposable database with a primary region and no separate read regions. Confirm that the test clients target the same primary routing configuration intended for deployment.
+2. In a trusted shell, supply the database HTTPS endpoint and a temporary REST credential as `BACKYARD_TEST_REDIS_REST_URL` and `BACKYARD_TEST_REDIS_REST_TOKEN`. Leave `BACKYARD_TEST_REDIS_URL` unset so the suite selects REST. Use a test database with no application data.
+3. Run `pnpm build` and `pnpm test:redis`. Two independent command clients must observe the same owner-session writes and revocations. Verify one winner under eight competing attempts, exact retry after a lost response, rejection of expired commands, room TTL, and readiness updates. Record the results, provider region, latency, and command usage without credentials.
+4. Once the backend is integrated into authorized Vercel Functions, repeat the owner/session visibility, concurrent join, readiness, expiry, and logout checks across separate function workers. Confirm results after a cold start. Record this separately from direct REST contract results.
+5. Remove test credentials and disposable resources when finished. The test suite uses random namespaces and expiring records.
+
+Upstash documents eventual consistency and separate read regions. Verify immediate visibility after writes and revocations across independent clients. Do not use a replica path that returns stale authorization records. [Upstash consistency](https://upstash.com/docs/redis/features/consistency) · [Upstash read regions](https://upstash.com/docs/redis/features/globaldatabase)

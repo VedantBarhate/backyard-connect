@@ -5,13 +5,13 @@ Backyard Connect targets two online browsers exchanging text, JSON, or binary da
 | Layer | Responsibility | Current state |
 | --- | --- | --- |
 | Protocol | Versioned signaling messages and runtime schemas | Workspace package with SDP and ICE schemas |
-| Core | Shared browser session and signaling contracts, plus separate backend ports | Standalone browser WebRTC transport and a separate backend contract |
+| Core | Shared browser session and signaling contracts, plus separate backend ports | Standalone browser WebRTC transport and a separate Node backend service |
 | Rooms | Owner invites a guest to a private room hosted by one deployment | Specified for Stage 4 |
 | Federation | Smart Room Code discovery and cross-instance admission through the room creator | Specified for Stage 5 |
 | Public SDK | Independent Core, Rooms, and Federation entry points with a common connected-session contract | Public distribution layout deferred |
-| Adapters | Storage and host integrations that implement shared contracts | Isolated provider experiment, production adapters deferred |
+| Adapters | Storage and host integrations that implement shared contracts | Memory and Redis adapters, plus the isolated Vercel feasibility probe |
 
-The dependency direction is Protocol → Core → Rooms/Federation → SDK, from dependency to consumer. Provider adapters consume server contracts. Core's browser entry uses the shared protocol validator, with no Node.js, UI framework, hosting, or storage dependency. Its `/server` entry is exposed under the Node export condition. The workspace package names are private. A clean consumer installation in Stage 6 will inform the npm distribution layout.
+The dependency direction is Protocol → Core → Rooms/Federation → SDK, from dependency to consumer. The memory and Redis adapters consume the Node server storage contract. The Core server service depends on that contract. Core's browser entry uses the shared protocol validator, with no Node.js, UI framework, hosting, or storage dependency. Its `/server` entry is exposed under the Node export condition. The workspace package names are private. A clean consumer installation in Stage 6 will inform the npm distribution layout.
 
 Rooms participants open the same deployment. Federation participants stay on their respective deployments. The joining browser contacts the creator's HTTPS signaling API. The creator owns the room record and guest reservation. Browser peers exchange application data directly when ICE finds a path, or through a configured TURN relay.
 
@@ -21,4 +21,4 @@ Rooms participants open the same deployment. Federation participants stay on the
 - `SignalingTransport` sends or subscribes to versioned signaling envelopes. Manual exchange and caller-provided signaling remain available to standalone Core. The caller supplies signaling delivery and authentication as appropriate.
 - `RoomAdmissionStore` checks the invite digest and expiry, consumes the invitation, and reserves the guest seat in one operation. An exact authorized retry can retrieve the existing reservation with the scoped retry proof. Room/session credentials are handled at the service boundary. See the [wire contract](docs/protocol.md) and [threat model](docs/threat-model.md).
 
-Stage 2 implements the browser session and leaves the server port as a TypeScript contract. See the [Core usage guide](examples/basic-p2p/README.md) and the [roadmap](ROADMAP.md).
+The browser session and Node backend can run independently. The backend service uses one versioned record per room to couple invitation consumption, guest reservation, and readiness updates. See the [Core usage guide](examples/basic-p2p/README.md), [backend guide](docs/backend.md), and [roadmap](ROADMAP.md).

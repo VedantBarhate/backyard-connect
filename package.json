@@ -14,7 +14,8 @@
     "check": "pnpm lint && pnpm build && pnpm typecheck && pnpm test",
     "probe:browser": "node docs/feasibility/browser-probe.mjs",
     "demo:p2p": "pnpm build && node examples/basic-p2p/serve.mjs",
-    "test:browser": "node tests/core-browser.mjs"
+    "test:browser": "node tests/core-browser.mjs",
+    "test:redis": "node tests/require-redis.mjs && vitest run tests/backend.test.ts"
   },
   "devDependencies": {
     "@backyard-connect/core": "workspace:*",
@@ -25,6 +26,10 @@
     "typescript-eslint": "8.74.0",
     "vitest": "4.0.18",
     "playwright": "1.58.2",
-    "esbuild": "0.28.2"
+    "esbuild": "0.28.2",
+    "@backyard-connect/memory": "workspace:*",
+    "@backyard-connect/redis": "workspace:*",
+    "@types/node": "24.10.1",
+    "redis": "5.10.0"
   }
 }

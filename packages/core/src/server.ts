@@ -1,3 +1,11 @@
+export { createBackend } from './server-backend.js';
+export type { Backend, BackendOptions, BackendPolicy, CreatedRoom, GuestJoinResult, Invitation, OwnerSession, RoomView } from './server-backend.js';
+export { createAdmissionRetryProof, createGuestTokenKey, createPassphraseVerifier, verifyPassphrase } from './server-credentials.js';
+export { createRateLimiter } from './server-rate-limit.js';
+export type { RateLimitPolicy, RateLimitResult } from './server-rate-limit.js';
+export { BackendError } from './server-storage.js';
+export type { AtomicStore, BackendErrorCode, StoreReplacement } from './server-storage.js';
+
 export interface GuestReservation {
   roomId: string;
   /** Digest of a cryptographically random, room-scoped invitation. */
@@ -10,11 +18,7 @@ export type ReservationResult =
   | { status: 'reserved' | 'already-reserved'; reservationId: string; expiresAtMs: number }
   | { status: 'invalid-or-expired' | 'occupied' };
 
-/**
- * Atomically checks expiry and the invitation digest, consumes the invite and reserves the guest
- * seat. An exact authorized retry returns the same reservation while it remains valid.
- * A reservation ID is a record identifier, not a session credential.
- */
+/** Trusted server port. Public join handlers should call joinRoom to enforce rate limits and validate credentials. */
 export interface RoomAdmissionStore {
   reserveGuest(request: GuestReservation): Promise<ReservationResult>;
 }
