@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Backyard Connect P2P demo</title>
+  <style>
+    :root { color-scheme: light dark; font: 16px/1.5 system-ui, sans-serif; }
+    body { margin: 2rem auto; padding: 0 1rem; max-width: 48rem; }
+    label, textarea { display: block; }
+    textarea { width: 100%; box-sizing: border-box; margin-bottom: .6rem; }
+    button, input { font: inherit; margin: .2rem .25rem .3rem 0; }
+    output { overflow-wrap: anywhere; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Backyard Connect P2P demo</h1>
+    <p>Open two tabs. Start an offer in one tab, then copy its outgoing signals into the other tab and apply them. Copy the answer back the same way. Repeat for any new ICE signals.</p>
+    <p>Connection <output id="state" aria-label="Connection state">connecting</output></p>
+    <button id="start" type="button">Start offer</button>
+    <label for="outgoing">Outgoing signals</label>
+    <textarea id="outgoing" rows="5" readonly spellcheck="false">[]</textarea>
+    <label for="incoming">Incoming signals</label>
+    <textarea id="incoming" rows="5" spellcheck="false"></textarea>
+    <button id="apply" type="button">Apply signals</button>
+    <hr>
+    <form id="send">
+      <label for="message">Message</label>
+      <input id="message" required>
+      <button type="submit">Send text</button>
+    </form>
+    <button id="ping" type="button">Ping</button>
+    <button id="disconnect" type="button">Disconnect</button>
+    <p><output id="feedback" aria-label="Activity"></output></p>
+    <h2>Received messages</h2>
+    <ul id="received"></ul>
+  </main>
+  <script type="module" src="/client.mjs"></script>
+</body>
+</html>
