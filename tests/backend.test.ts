@@ -23,7 +23,7 @@ interface StoreFixture {
   close?: () => void;
 }
 
-function backendContract(fixture: () => StoreFixture): void {
+function backendContract(fixture: () => StoreFixture, physicalExpiryMs = 750): void {
   let stores: StoreFixture;
   let now: number;
   beforeEach(() => {
@@ -61,8 +61,9 @@ function backendContract(fixture: () => StoreFixture): void {
       value: 'too late', expiresAtMs: expiry, commitBeforeMs: Date.now() - 1000,
     })).toBe(false);
     expect(await stores.first.read(key)).toBe(current);
-    expect(await stores.second.compareExchange(key, current, { value: 'temporary', expiresAtMs: Date.now() + 750 })).toBe(true);
-    await delay(850);
+    const temporaryExpiry = Date.now() + physicalExpiryMs;
+    expect(await stores.second.compareExchange(key, current, { value: 'temporary', expiresAtMs: temporaryExpiry })).toBe(true);
+    await delay(Math.max(0, temporaryExpiry - Date.now()) + 100);
     expect(await stores.first.read(key)).toBeNull();
     expect(await stores.first.compareExchange(key, 'temporary', { value: 'revived', expiresAtMs: expiry })).toBe(false);
   }, 30_000);
@@ -247,5 +248,6 @@ describe.skipIf(!tcpUrl && !restUrl)('backend storage contract / Redis', () => {
       first: createRedisStore({ command: first, namespace }),
       second: createRedisStore({ command: second, namespace }),
     };
-  });
+    // Give hosted REST enough time for the request to reach Redis before its absolute deadline.
+  }, tcpUrl ? 750 : 5_000);
 });
