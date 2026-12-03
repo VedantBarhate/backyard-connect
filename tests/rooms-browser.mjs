@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
 import process from 'node:process';
-import { chromium } from 'playwright';
+import { launchBrowser } from './browser-launch.mjs';
 import { createClient } from 'redis';
 import { createRedisStore } from '@backyard-connect/redis';
 import { serveRoomsDemo } from '../examples/rooms-demo/serve.mjs';
@@ -126,7 +126,7 @@ try {
     store = createRedisStore({ command: (args) => redis.sendCommand([...args]), namespace: 'rooms-ui-' + randomUUID() });
   }
   if (!live) demo = await serveRoomsDemo({ passphrase, store, now: () => Date.now() + clockOffset });
-  browser = await chromium.launch({ channel: process.env.BACKYARD_BROWSER_CHANNEL });
+  browser = await launchBrowser();
   const [{ page: owner, context: ownerContext }, { page: guest, context: guestContext }, { page: third }] =
     await Promise.all([openBrowserPage(), openBrowserPage(), openBrowserPage()]);
   await owner.getByLabel('Owner passphrase').fill(passphrase);
@@ -147,7 +147,8 @@ try {
     const current = globalThis.nativeRoomConnections.at(-1);
     const stats = await current.getStats();
     const selected = [...stats.values()].find(({ type, selectedCandidatePairId }) => type === 'transport' && selectedCandidatePairId);
-    const pair = stats.get(selected?.selectedCandidatePairId);
+    const pair = stats.get(selected?.selectedCandidatePairId) ??
+      [...stats.values()].find((item) => item.type === 'candidate-pair' && item.selected === true);
     return [stats.get(pair?.localCandidateId)?.candidateType, stats.get(pair?.remoteCandidateId)?.candidateType];
   });
   assert.ok(path.every(Boolean), 'Expected the selected ICE candidate types');
@@ -190,7 +191,7 @@ try {
   await allNativeClosed(third);
   if (!live && !store) await checkSignalingExpiry(owner);
   assert.deepEqual(pageErrors, []);
-  process.stdout.write('Rooms browser flow passed on Chromium ' + browser.version() + ' (' +
+  process.stdout.write('Rooms browser flow passed on ' + browser.browserType().name() + ' ' + browser.version() + ' (' +
     (live ? 'hosted HTTPS' : store ? 'loopback, Redis' : 'loopback, memory') +
     '): owner login, guest admission, third-seat rejection, text, binary, readiness, ping, reload/reconnect, leave and replacement. ICE ' + path.join(' / ') + '.\n');
 } finally {

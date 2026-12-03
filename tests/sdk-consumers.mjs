@@ -6,7 +6,7 @@ import { isAbsolute, join, relative } from 'node:path';
 import process from 'node:process';
 import { fileURLToPath, pathToFileURL, URL } from 'node:url';
 import { build } from 'esbuild';
-import { chromium } from 'playwright';
+import { launchBrowser } from './browser-launch.mjs';
 import { openDemoHost } from '../examples/rooms-demo/host.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
@@ -184,7 +184,7 @@ async function exercise(mode, { assets, server }) {
 }
 
 try {
-  browser = await chromium.launch({ channel: process.env.BACKYARD_BROWSER_CHANNEL });
+  browser = await launchBrowser();
   for (const mode of ['core', 'rooms', 'federation']) {
     const directory = await mkdtemp(join(temp, 'backyard-sdk-' + mode + '-'));
     try {

@@ -21,6 +21,6 @@
   "dependencies": {
     "@backyard-connect/core": "workspace:*",
     "@backyard-connect/protocol": "workspace:*",
-    "zod": "4.3.6"
+    "zod": "4.6.6"
   }
 }

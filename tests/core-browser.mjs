@@ -1,10 +1,11 @@
 import assert from 'node:assert/strict';
 import process from 'node:process';
-import { chromium } from 'playwright';
+import { launchBrowser } from './browser-launch.mjs';
 import { serveDemo } from '../examples/basic-p2p/serve.mjs';
 
 const demo = await serveDemo();
 let browser;
+let remoteBrowser;
 const errors = [];
 
 async function pageFor(context, showDemo) {
@@ -22,12 +23,14 @@ async function pageFor(context, showDemo) {
   });
   if (!showDemo) await page.route('**/client.mjs', (route) => route.fulfill({ contentType: 'text/javascript', body: '' }));
   await page.goto(demo.url);
+  assert.ok(await page.evaluate(() => typeof globalThis.RTCPeerConnection === 'function'),
+    'This browser build exposes no native RTCPeerConnection');
   return page;
 }
 
 async function withTwoPages(run, showDemo = false) {
   const first = await browser.newContext();
-  const second = await browser.newContext();
+  const second = await (remoteBrowser ?? browser).newContext();
   try {
     const [left, right] = await Promise.all([pageFor(first, showDemo), pageFor(second, showDemo)]);
     await run(left, right);
@@ -175,7 +178,19 @@ async function adapterPair(left, right, unreliable) {
     path: await globalThis.browserLink.peer.getIcePath(),
   }));
   assert.ok(Number.isFinite(rtt) && rtt >= 0);
-  assert.deepEqual(path, { localCandidateType: 'host', remoteCandidateType: 'host' });
+  const diagnostic = path ? undefined : await left.evaluate(async () => {
+    const connection = globalThis.nativePeers[0];
+    const stats = await connection.getStats();
+    return {
+      hasSelectedPairMethod: typeof connection.sctp?.transport.iceTransport.getSelectedCandidatePair === 'function',
+      relevant: [...stats.values()].filter(({ type }) => type === 'transport' || type === 'candidate-pair')
+        .map(({ type, selected, nominated, state, selectedCandidatePairId, bytesSent }) =>
+          ({ type, selected, nominated, state, reportsSelectedId: Boolean(selectedCandidatePairId), bytesSent })),
+    };
+  });
+  assert.ok(path, JSON.stringify(diagnostic));
+  const types = [path.localCandidateType, path.remoteCandidateType];
+  assert.ok(types.every((type) => ['host', 'prflx'].includes(type)), JSON.stringify(types));
 
   await left.evaluate(() => {
     const peer = globalThis.browserLink.peer;
@@ -193,7 +208,7 @@ async function adapterPair(left, right, unreliable) {
     await checkNativeCleanup(page);
   }
   process.stdout.write('Adapter pair (' + (unreliable ? 'reliable + unreliable' : 'reliable only') +
-    '): delivery, limits, backpressure, cleanup, host / host, RTT ' + rtt.toFixed(2) + ' ms\n');
+    '): delivery, limits, backpressure, cleanup, ' + types.join(' / ') + ', RTT ' + rtt.toFixed(2) + ' ms\n');
 }
 
 async function failureCases(page) {
@@ -227,13 +242,18 @@ async function failureCases(page) {
 }
 
 try {
-  browser = await chromium.launch({ channel: process.env.BACKYARD_BROWSER_CHANNEL });
-  process.stdout.write('Browser: Chromium ' + browser.version() + '\n');
+  browser = await launchBrowser();
+  const remoteEngine = process.env.BACKYARD_PEER_BROWSER_ENGINE;
+  if (remoteEngine) {
+    remoteBrowser = await launchBrowser(remoteEngine);
+    process.stdout.write('Remote browser: ' + remoteBrowser.browserType().name() + ' ' + remoteBrowser.version() + '\n');
+  }
+  process.stdout.write('Browser: ' + browser.browserType().name() + ' ' + browser.version() + '\n');
   await withTwoPages(manualDemo, true);
   await withTwoPages((left, right) => adapterPair(left, right, true));
   await withTwoPages((left, right) => adapterPair(left, right, false));
   await withTwoPages((left) => failureCases(left));
   assert.deepEqual(errors, []);
 } finally {
-  try { await browser?.close(); } finally { await demo.close(); }
+  try { await Promise.all([browser?.close(), remoteBrowser?.close()]); } finally { await demo.close(); }
 }

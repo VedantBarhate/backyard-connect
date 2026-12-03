@@ -161,12 +161,13 @@ class BrowserPeer implements PeerSession {
     if (this.lifecycle.signal.aborted) return undefined;
     const values = new Map<string, Stats>();
     let pairId: string | undefined;
+    let legacySelected: Stats | undefined;
     stats.forEach((entry: Stats, key) => {
       values.set(key, entry);
       if (entry.type === 'transport' && entry.selectedCandidatePairId) pairId = entry.selectedCandidatePairId;
+      if (entry.type === 'candidate-pair' && entry.selected === true) legacySelected = entry;
     });
-    if (!pairId) return undefined;
-    const pair = values.get(pairId);
+    const pair = (pairId && values.get(pairId)) || legacySelected;
     const local = values.get(pair?.localCandidateId ?? '')?.candidateType;
     const remote = values.get(pair?.remoteCandidateId ?? '')?.candidateType;
     if (local && remote) return { localCandidateType: local, remoteCandidateType: remote };
@@ -332,6 +333,8 @@ class BrowserPeer implements PeerSession {
 interface Stats {
   type: string;
   selectedCandidatePairId?: string;
+  /** Older Firefox stats expose the selected pair directly. */
+  selected?: boolean;
   localCandidateId?: string;
   remoteCandidateId?: string;
   candidateType?: RTCIceCandidateType;

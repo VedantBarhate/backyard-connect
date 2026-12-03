@@ -79,7 +79,7 @@ const manifest = {
   engines: { node: '24.x' },
   exports,
   files: files.sort(),
-  dependencies: { zod: '4.3.6' },
+  dependencies: { zod: '4.6.6' },
 };
 await copyFile(join(root, 'LICENSE'), join(destination, 'LICENSE'));
 await copyFile(join(root, 'packages/sdk/README.md'), join(destination, 'README.md'));

@@ -1,12 +1,13 @@
 import assert from 'node:assert/strict';
 import { createServer } from 'node:http';
 import process from 'node:process';
-import { chromium } from 'playwright';
+import { launchBrowser } from '../../tests/browser-launch.mjs';
 import { createMailbox } from './vercel-probe/api/mailbox.mjs';
 
 const servers = [];
 const iceServers = JSON.parse(process.env.BACKYARD_ICE_SERVERS ?? '[]');
 const policy = process.env.BACKYARD_ICE_POLICY ?? 'all';
+const requireSrflx = process.env.BACKYARD_ICE_REQUIRE_SRFLX === '1';
 assert.ok(Array.isArray(iceServers), 'ICE servers must be a JSON array');
 assert.ok(['all', 'relay'].includes(policy), 'ICE policy must be all or relay');
 
@@ -49,6 +50,7 @@ async function checkIce(left, right) {
   const options = { iceServers, iceTransportPolicy: policy };
   for (const page of [left, right]) {
     await page.evaluate((config) => {
+      globalThis.received = undefined;
       globalThis.connection = new globalThis.RTCPeerConnection(config);
     }, options);
   }
@@ -65,12 +67,17 @@ async function checkIce(left, right) {
   try {
     const offer = await gather(left, 'offer');
     const answer = await gather(right, 'answer', offer);
+    const gathered = [offer, answer].map(({ sdp }) =>
+      [...new Set([...sdp.matchAll(/^a=candidate:.* typ (\S+)/gm)].map((match) => match[1]))].sort());
+    process.stdout.write('ICE candidate types from each browser: ' + JSON.stringify(gathered) + '\n');
+    if (requireSrflx) assert.ok(gathered[0].includes('srflx'), 'The offerer must gather a server-reflexive candidate');
     await left.evaluate((description) => globalThis.connection.setRemoteDescription(description), answer);
     await right.waitForFunction(() => globalThis.received === 'stage-1-probe', undefined, { timeout: 15_000 });
     const types = await left.evaluate(async () => {
       const stats = await globalThis.connection.getStats();
       const transport = [...stats.values()].find((entry) => entry.type === 'transport' && entry.selectedCandidatePairId);
-      const pair = stats.get(transport?.selectedCandidatePairId);
+      const pair = stats.get(transport?.selectedCandidatePairId) ??
+        [...stats.values()].find((entry) => entry.type === 'candidate-pair' && entry.selected === true);
       return [stats.get(pair?.localCandidateId)?.candidateType, stats.get(pair?.remoteCandidateId)?.candidateType];
     });
     assert.ok(types.every(Boolean), 'Unable to read the selected ICE pair');
@@ -97,7 +104,7 @@ try {
     publish: async (sample) => { value = sample; return true; },
     read: async () => value,
   }));
-  browser = await chromium.launch({ channel: process.env.BACKYARD_BROWSER_CHANNEL });
+  browser = await launchBrowser();
   const left = await browser.newPage();
   const right = await browser.newPage();
   await Promise.all([left.goto(origin), right.goto(otherOrigin)]);
@@ -121,6 +128,7 @@ try {
   assert.ok(blocked, 'An unconfigured browser origin read the mailbox');
   process.stdout.write('CORS: configured origin published and read; other origin blocked; invalid credential rejected\n');
   await checkIce(left, right);
+  if (requireSrflx) await checkIce(right, left);
 } finally {
   try {
     await browser?.close();

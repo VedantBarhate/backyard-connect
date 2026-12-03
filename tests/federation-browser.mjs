@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import process from 'node:process';
-import { chromium } from 'playwright';
+import { launchBrowser } from './browser-launch.mjs';
 import { decodeSmartRoomCode, encodeSmartRoomCode } from '@backyard-connect/federation';
 import { serveFederationPair } from '../examples/federation-demo/serve.mjs';
 
@@ -62,7 +62,7 @@ async function noNativePeerLeft(page) {
 try {
   assert.notEqual(a.origin, b.origin);
   assert.notEqual(a.store, b.store);
-  browser = await chromium.launch({ channel: process.env.BACKYARD_BROWSER_CHANNEL });
+  browser = await launchBrowser();
   const [owner, joining] = await Promise.all([open(a.origin), open(b.origin)]);
   const remoteTraffic = [];
   joining.on('request', (request) => {
@@ -120,7 +120,8 @@ try {
   const ice = await owner.evaluate(async () => {
     const stats = await globalThis.demoPeers.at(-1).getStats();
     const transport = [...stats.values()].find((item) => item.type === 'transport' && item.selectedCandidatePairId);
-    const pair = stats.get(transport?.selectedCandidatePairId);
+    const pair = stats.get(transport?.selectedCandidatePairId) ??
+      [...stats.values()].find((item) => item.type === 'candidate-pair' && item.selected === true);
     return [stats.get(pair?.localCandidateId)?.candidateType, stats.get(pair?.remoteCandidateId)?.candidateType];
   });
   assert.ok(ice.every(Boolean), 'Expected the selected ICE pair types');
@@ -142,7 +143,7 @@ try {
   await output(owner, 'Activity', 'Left room.');
   assert.equal(await a.store.read('room:' + invite.roomId), null);
   assert.deepEqual(pageErrors, []);
-  process.stdout.write('Federation browser flow passed on Chromium ' + browser.version() +
+  process.stdout.write('Federation browser flow passed on ' + browser.browserType().name() + ' ' + browser.version() +
     ' across two isolated local instances: local login, direct CORS signaling, text and binary, readiness, reload, and leave. ICE ' +
     ice.join(' / ') + '.\n');
 } finally {
