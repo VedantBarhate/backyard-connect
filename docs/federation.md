@@ -18,22 +18,30 @@ pnpm demo:federation
 3. Sign in to B with B's passphrase and join using the code. Keep each browser on its own URL.
 4. Send text or sample bytes, mark both seats ready, and reload B to reconnect. Reload opens a fresh signaling generation and clears readiness. Leave the room to release its seat.
 
-The demo launches two loopback HTTP listeners with distinct passphrase verifiers, credential keys and in-memory stores. It sets reciprocal origin allowlists and keeps cookies separate by local port. Both instances run on one machine. The normal browser policy requires HTTPS and exact, configured DNS origins. Stop the demo with Ctrl+C.
+The demo launches two loopback HTTP listeners with distinct passphrase verifiers, credential keys and in-memory stores. It keeps cookies separate by local port. Both instances run on one machine. In production, Federation uses exact HTTPS DNS origins. Stop the demo with Ctrl+C.
 
 ## Client and server
 
-The browser entry point `@backyard-connect/federation` exposes `createFederationClient` and Smart Room Code encode/decode functions. Set `trustedOrigins` explicitly. The server entry point `@backyard-connect/federation/server` exposes `createFederationHandlers`. Supply the instance's Core backend and atomic store, exact origin, allowlisted peer origins, and application ID and version. Set `allowLoopbackHttp` only for local development. The two handlers have distinct roles.
+The browser entry point `@backyard-connect/federation` exposes `createFederationClient` and Smart Room Code encode/decode functions. The joining browser learns the peer address from the code. The server entry point `@backyard-connect/federation/server` exposes `createFederationHandlers`. Supply the instance's Core backend and atomic store, its own exact origin, and its application ID and version. Applications that restrict Federation to known sites can supply `trustedOrigins` in the browser and `allowedRemoteOrigins` on the server. Set `allowLoopbackHttp` only for local development.
 
 | Path | Credentials and purpose |
 | --- | --- |
 | `/api/federation` | Same-origin owner cookie for login, local authorization, room creation, and owner signaling. |
-| `/api/federation/peer` | Allowlisted cross-origin browser requests for joining or operating the guest seat. Join uses the invitation plus a retry proof. Later requests use a bearer bound to the room and presenting origin. |
+| `/api/federation/peer` | Cross-origin requests for joining or operating the guest seat. Join uses a valid, unused invitation plus a retry proof. Later requests use a bearer bound to the room and joining origin. |
 
-Deploy the module on each origin with its own owner verifier, credential key and store. Cross-origin requests omit cookies and refuse redirects. The creator enforces CORS preflight and the actual request origin, but also requires the scoped invitation or guest token. CORS controls browser access. The invitation and bearer establish authority on the creator. The joining site authenticates its own owner for join and resume. This local authentication is between that user and their own deployment.
+Deploy the module on each origin with its own owner verifier, credential key and store. Cross-origin requests omit cookies and refuse redirects. A valid preflight lets the browser attempt a request. The creator authorizes admission with a valid invitation, and authorizes later requests with the scoped guest token and the joining origin. Share each code only with the intended guest. The first eligible holder to join claims the single seat. The joining site authenticates its own owner for join and resume.
+
+## Deploy the Federation demo on Vercel
+
+1. Publish the same source to each GitHub fork. In each Vercel account, import its fork and choose `examples/federation-demo` as the root directory. Use the **Other** preset and Node.js **24.x**. Enable **Include source files outside of the Root Directory** and keep Vercel system environment variables enabled. The checked-in build configuration assembles the demo and its shared workspace packages. [Vercel monorepo setup](https://vercel.com/docs/monorepos/monorepo-faq)
+2. Connect a separate Upstash database to each project through Vercel Marketplace. Set a different `BACKYARD_OWNER_PASSPHRASE` in each project's Production environment and deploy. The app uses the bundled demo identity, its own production domain, and invite-based discovery.
+3. Open both stable production domains, sign in locally, create a room on either deployment, then paste its Smart Room Code on the other. See the [live deployment checklist](feasibility/stage-07-live.md#1-prepare-the-three-test-apps) for the remaining checks.
+
+For your own application, see the [SDK deployment settings](sdk.md#federation-on-vercel). The CLI-generated standalone demo remains available for worker timing and response-header checks.
 
 ## Smart Room Code and compatibility
 
-`BYC1.<base64url>` holds versioned JSON with the creator's exact origin, room ID, scoped invitation and required compatibility metadata. The compatibility tuple is the wire protocol version, app ID and app version. The browser validates the code and its configured destination before contacting the creator. The creator validates the tuple against its deployment and checks the room's stored tuple in the same Core transaction that consumes the invitation. A mismatch leaves the seat and invitation available. Treat the code as a secret and share it privately. Base64url is an encoding.
+`BYC1.<base64url>` holds versioned JSON with the creator's exact origin, room ID, scoped invitation and required compatibility metadata. The compatibility tuple is the wire protocol version, app ID and app version. The browser validates the code and its destination before contacting the creator. The creator validates the tuple against its deployment and checks the room's stored tuple in the same Core transaction that consumes the invitation. A mismatch leaves the seat and invitation available. Treat the code as a secret and share it privately. Base64url is an encoding.
 
 An exact retry from the same origin during the invitation window recovers the same guest credential. Retaining that credential supports `resumeGuest()` with local owner authorization. Remote leave invalidates the guest credential and consumes the original invitation permanently. See the [Rooms guide](rooms.md) for the shared mailbox bounds and recovery behavior.
 

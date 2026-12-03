@@ -4,18 +4,21 @@ Use disposable projects, test users, Redis stores, and TURN credentials. Record 
 
 ## 1. Prepare the three test apps
 
-1. Create two Vercel projects for Federation, A and B. Note the stable HTTPS production domain of each app. Create a third project for Rooms, or reuse one of the projects after the single-deployment test. Use a production domain a guest can open without a Vercel account. [Vercel deployment protection](https://vercel.com/docs/deployment-protection)
-2. Run the commands below from the Backyard Connect checkout. Replace the example Federation origins with the actual exact origins, without trailing slashes. To add a public STUN server to the test app browsers, set `BACKYARD_ROOMS_STUN_URLS` before running the preparation command.
+1. Commit and push the latest code, then sync any GitHub forks to that commit. Import the same source into two Vercel projects, A and B. For each project set **Root Directory** to `examples/federation-demo`, use the **Other** preset and Node.js **24.x**, and enable **Include source files outside of the Root Directory**. Keep Vercel system environment variables enabled. For a separate Rooms check, use `examples/rooms-demo`. [Vercel GitHub deployments](https://vercel.com/docs/git/vercel-for-github) · [Workspaces on Vercel](https://vercel.com/docs/monorepos/monorepo-faq)
+2. Connect a separate Upstash database to each Federation project in Vercel Marketplace. Set a different `BACKYARD_OWNER_PASSPHRASE` on each project in Production. The Federation demo provides its own app ID and version and learns peer domains from invitations. [Federation demo setup](../federation.md#deploy-the-federation-demo-on-vercel)
+3. Deploy or redeploy both projects. Use each stable production domain for its owner login. For the Rooms deployment, make sure the test guest can open its stable production domain without a Vercel account. [Vercel deployment protection](https://vercel.com/docs/deployment-protection)
 
-   ```powershell
-   pnpm install --frozen-lockfile
-   pnpm pack:sdk
-   node docs/feasibility/prepare-vercel.mjs https://YOUR-A.vercel.app https://YOUR-B.vercel.app
-   ```
+### Optional CLI fixtures for worker and timing evidence
 
-3. Use the corresponding folder in `dist/stage-07` as the project root when deploying. Each contains the static browser app, the Node API routes, and the SDK tarball. The three folders are `rooms`, `federation-a`, and `federation-b`. Use the Other framework preset and Node 24. For a local-directory deployment, run `vercel --prod` from each folder and link it to the correct disposable project. [Vercel CLI deployment](https://vercel.com/docs/cli/deploy)
-4. For a fresh Rooms verification, keep Vercel system environment variables enabled, connect Upstash through Vercel Marketplace, and set only `BACKYARD_OWNER_PASSPHRASE` manually in Production. Open the stable production domain and sign in after deploying. The original explicit-variable workflow is still usable.
-5. For Federation A and B, configure the variables in their `.env.example`. Run `pnpm rooms:secrets` with a different locally supplied `BACKYARD_OWNER_PASSPHRASE` for each and save the resulting verifier and key as server secrets. Assign independent Upstash stores and namespaces. Use matching app IDs and versions, each project's stable production origin, and reciprocal origin allowlists. [SDK environment variables](../sdk.md#deployment) · [Vercel environment variables](https://vercel.com/docs/environment-variables)
+Run these commands from the checkout. Set `BACKYARD_ROOMS_STUN_URLS` first if you need public STUN in the Rooms test app.
+
+```powershell
+pnpm install --frozen-lockfile
+pnpm pack:sdk
+node docs/feasibility/prepare-vercel.mjs
+```
+
+Deploy from the standalone folders `dist/stage-07/rooms`, `dist/stage-07/federation-a`, and `dist/stage-07/federation-b` using separate disposable projects. The fixtures include the browser assets, SDK tarball, and test-only response headers for worker identity and handler time. Use the same environment and storage settings as the corresponding GitHub deployment. [Vercel CLI deployment](https://vercel.com/docs/cli/deploy)
 
 ## 2. Verify the provider and application flows
 
@@ -25,7 +28,7 @@ Use disposable projects, test users, Redis stores, and TURN credentials. Record 
 | Hosted Rooms | Open the Rooms origin on two devices. Sign in only on the owner device, create an invitation, then join as a guest from a clean browser on the second device. Exchange text and binary in both directions. Set ready, reload the guest, reconnect and send again. Try a third participant, then reuse the old invite from a clean profile after leave. Test an unused invitation again after its five-minute expiry. | Both devices connect, readiness changes are visible, reload recovers, and invalid, occupied, reused and expired attempts are rejected. The guest can use a clean profile without provider login. |
 | Hosted Rooms regression | With the local test checkout built, set `BACKYARD_ROOMS_TEST_ORIGIN` to the exact HTTPS origin and supply its disposable `BACKYARD_OWNER_PASSPHRASE` locally. Run `pnpm test:rooms`. | Test summary, selected ICE pair, HTTP outcomes, and observed limits. |
 | Hosted Federation | Sign in on A and B with their respective passwords. Create on A and paste the Smart Room Code on B. Exchange payloads, set ready, reload B, and leave. Repeat with A and B reversed. Try a clean third browser and expired or reused invitations. In a disposable deployment, configure B with a different application version to check incompatibility, then restore and confirm that the original still-valid invitation works. | Each browser stays on its own origin. CORS peer calls go directly from the joining browser to the creator with a scoped bearer for subsequent signaling and without its local session cookie. Record status and header presence only. The version mismatch leaves the invitation usable. |
-| Hosted CORS and Redis across workers | For Federation's peer route, inspect an allowlisted preflight and a probe from an unlisted origin you control. Repeat concurrent join, logout and stale-session requests and record the test-only `X-Backyard-Test-Worker` header to distinguish instances of the same route. Record `Server-Timing` for handler time. | Allowed preflight responds `204` with exactly the permitted origin. Unlisted preflight responds `403` with no access grant. Check reservation, revocation and readiness across confirmed distinct workers. Keep this row pending if worker independence cannot be established. |
+| Hosted CORS and Redis across workers | Inspect a valid HTTPS peer preflight and try a request without a valid invite. After admission, test use of the guest token from a different origin you control. Repeat concurrent join, logout and stale-session requests and record the test-only `X-Backyard-Test-Worker` header to distinguish instances of the same route. Record `Server-Timing` for handler time. | Valid preflight responds `204` with exactly the asking origin and no cookie access. Invalid invites fail. The guest session works from the admitted origin and is rejected from another origin. Confirm reservation, revocation and readiness across distinct workers. |
 | Separate networks and real browsers | Put one device on Wi-Fi and the other on mobile data or a different network. Repeat Rooms and Federation joins and reconnects. If available, include Safari on a Mac or iPhone. Repeat with the devices swapped. | Device/browser versions, network pair, both directions of payload flow, reconnect and selected candidate types. A same-host browser pair verifies only same-host compatibility. |
 
 To run the original Stage 1 hosted provider fixture as well, use the [two-origin probe instructions](README.md#vercel-hobby-and-upstash).

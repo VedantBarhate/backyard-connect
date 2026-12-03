@@ -1,0 +1,19 @@
+{
+  "name": "@backyard-connect/federation-demo",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "engines": {
+    "node": "24.x"
+  },
+  "scripts": {
+    "build:assets": "node build.mjs"
+  },
+  "dependencies": {
+    "@backyard-connect/core": "workspace:*",
+    "@backyard-connect/federation": "workspace:*",
+    "@backyard-connect/memory": "workspace:*",
+    "@backyard-connect/rooms-demo": "workspace:*",
+    "@backyard-connect/vercel": "workspace:*"
+  }
+}

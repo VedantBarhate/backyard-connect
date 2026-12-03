@@ -9,8 +9,12 @@ export const pageHeaders = {
   'X-Content-Type-Options': 'nosniff',
 };
 
-export async function roomAssets({ federationOrigins } = {}) {
-  const federation = federationOrigins !== undefined;
+export function federationPageHeaders({ allowLoopbackHttp = false } = {}) {
+  const targets = "connect-src 'self' https:" + (allowLoopbackHttp ? ' http://127.0.0.1:*' : '');
+  return { ...pageHeaders, 'Content-Security-Policy': pageHeaders['Content-Security-Policy'].replace("connect-src 'self'", targets) };
+}
+
+export async function roomAssets({ federation = false } = {}) {
   const stun = (process.env.BACKYARD_ROOMS_STUN_URLS ?? '').split(',').map((value) => value.trim()).filter(Boolean);
   if (stun.length > 8 || stun.some((value) => !/^stuns?:[A-Za-z0-9.:[\]-]+$/.test(value))) {
     throw new Error('BACKYARD_ROOMS_STUN_URLS accepts public STUN URLs only');
@@ -23,7 +27,6 @@ export async function roomAssets({ federationOrigins } = {}) {
       platform: 'browser', bundle: true, format: 'esm', write: false,
       define: {
         'globalThis.BACKYARD_ROOMS_STUN_URLS': JSON.stringify(stun),
-        ...(federation ? { 'globalThis.BACKYARD_FEDERATION_ORIGINS': JSON.stringify(federationOrigins) } : {}),
       },
     }),
   ]);

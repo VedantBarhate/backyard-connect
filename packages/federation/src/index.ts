@@ -14,7 +14,8 @@ export type { RoomSession };
 export class FederationError extends SignalingError {}
 
 export interface FederationOptions {
-  trustedOrigins: readonly string[];
+  /** When supplied, invitations must point to one of these origins. */
+  trustedOrigins?: readonly string[];
   allowLoopbackHttp?: boolean;
   peer?: Omit<PeerOptions, 'signaling'>;
 }
@@ -26,15 +27,15 @@ export interface FederatedGuestAccess {
   compatibility: ApplicationCompatibility;
 }
 
-export function createFederationClient({ trustedOrigins, allowLoopbackHttp = false, peer = {} }: FederationOptions) {
+export function createFederationClient({ trustedOrigins, allowLoopbackHttp = false, peer = {} }: FederationOptions = {}) {
   const ownOrigin = federationOrigin(globalThis.location.origin, allowLoopbackHttp);
-  const trusted = new Set(trustedOrigins.map((value) => federationOrigin(value, allowLoopbackHttp)));
+  const trusted = trustedOrigins && new Set(trustedOrigins.map((value) => federationOrigin(value, allowLoopbackHttp)));
   const local = createJsonCaller(new URL('/api/federation', ownOrigin), { ErrorClass: FederationError });
   let pendingJoin: { code: string; proof: string } | undefined;
   let joining = false;
 
   function remote(origin: string, token?: string) {
-    if (origin === ownOrigin || !trusted.has(origin)) throw new FederationError('untrusted-origin', 403);
+    if (origin === ownOrigin || (trusted && !trusted.has(origin))) throw new FederationError('untrusted-origin', 403);
     return createJsonCaller(new URL('/api/federation/peer', origin), {
       credentials: 'omit', ErrorClass: FederationError, ...(token === undefined ? {} : { token }),
     });

@@ -69,12 +69,12 @@ Run the browser client on both deployments. Each user signs in to their own depl
 ```ts
 import { createFederationClient } from 'backyard-connect/federation';
 
-const federation = createFederationClient({ trustedOrigins: ['https://counterpart.example.com'] });
+const federation = createFederationClient();
 await federation.login(localOwnerPassphrase);
 const guest = await federation.joinRoom(smartRoomCode);
 ```
 
-Mount the local handler at `/api/federation` and the peer handler at `/api/federation/peer`. The server requires a configured application ID, exact application version and explicit remote browser origin allowlist. Hosted Federation requires exact HTTPS DNS origins on the default port. Configure the browser allowlist as well. For development, opt into HTTP loopback explicitly in the browser and server factories. See the [Federation guide](federation.md).
+Mount the local handler at `/api/federation` and the peer handler at `/api/federation/peer`. The server requires a configured application ID and exact application version. Hosted Federation requires exact HTTPS DNS origins on the default port. The invite determines where the browser connects, and the creator binds the guest session to the origin that successfully joined. To restrict pairing to known websites, set the optional `trustedOrigins` and `allowedRemoteOrigins` lists. For development, opt into HTTP loopback explicitly in the browser and server factories. See the [Federation guide](federation.md).
 
 ### Shared session and errors
 
@@ -103,9 +103,17 @@ The simplified mode derives its stable verifier salt and guest key from the serv
 
 ### Federation on Vercel
 
-Configure each Federation deployment with an exact `BACKYARD_FEDERATION_ORIGIN`, its own Redis store and `BACKYARD_REDIS_NAMESPACE`, and a comma-separated `BACKYARD_FEDERATION_ALLOWED_ORIGINS`. Set matching `BACKYARD_APPLICATION_ID` and `BACKYARD_APPLICATION_VERSION` values. Supply `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN` on each deployment.
+The [prepared test demos](feasibility/stage-07-live.md#1-prepare-the-three-test-apps) supply the app ID and app version and use invite-based admission. For your own application, supply those values in its server configuration or use the Production environment variables below.
 
-To generate each instance's `BACKYARD_OWNER_VERIFIER` and `BACKYARD_GUEST_TOKEN_KEY`, run `pnpm rooms:secrets` after the workspace build with `BACKYARD_OWNER_PASSPHRASE` set in a trusted local environment.
+Connect each project to its own Upstash database through Vercel Marketplace. Keep Vercel system environment variables enabled so the adapter can use the stable Production origin and project-specific namespace. Configure these Production variables on each project:
+
+| Setting | Value |
+| --- | --- |
+| `BACKYARD_OWNER_PASSPHRASE` | An owner passphrase of at least 12 characters. Use a different one per project. |
+| `BACKYARD_FEDERATION_ALLOWED_ORIGINS` | Optional comma-separated list of exact HTTPS peer origins. Leave it unset to accept a valid invitation from a compatible deployment. For restricted deployments, set the matching destination list in your browser client. |
+| `BACKYARD_APPLICATION_ID`, `BACKYARD_APPLICATION_VERSION` | The same application ID and exact version on both projects. |
+
+Federation accepts the same Redis and explicit-credential overrides as Rooms. Use `BACKYARD_FEDERATION_ORIGIN` for an exact HTTPS origin override or a preview. Existing deployments can retain their explicit namespace, verifier and key. In the simplified mode, changing the passphrase invalidates owner sessions and rotating the Redis token invalidates both owner and guest sessions.
 
 ## Verify the packed SDK
 

@@ -4,7 +4,7 @@ import { BackendError, createGuestTokenKey, createPassphraseVerifier } from 'bac
 import { createRedisStore } from 'backyard-connect/adapters/redis';
 
 const mode = process.argv[2];
-if (mode === 'rooms') await import('./rooms-vercel.mjs');
+if (mode !== 'core') await import('./' + mode + '-vercel.mjs');
 assert.throws(() => createRedisStore({ namespace: 'bad/namespace', command: async () => null }), BackendError);
 await assert.rejects(import('backyard-connect/internal/core/index.js'), { code: 'ERR_PACKAGE_PATH_NOT_EXPORTED' });
 await assert.rejects(import('backyard-connect'), { code: 'ERR_PACKAGE_PATH_NOT_EXPORTED' });
@@ -14,13 +14,17 @@ if (mode !== 'core') {
     'BACKYARD_ROOMS_ORIGIN', 'BACKYARD_FEDERATION_ORIGIN', 'BACKYARD_FEDERATION_ALLOWED_ORIGINS',
     'BACKYARD_APPLICATION_ID', 'BACKYARD_APPLICATION_VERSION', 'UPSTASH_REDIS_REST_URL',
     'UPSTASH_REDIS_REST_TOKEN', 'BACKYARD_REDIS_NAMESPACE', 'BACKYARD_OWNER_VERIFIER', 'BACKYARD_GUEST_TOKEN_KEY',
+    'BACKYARD_OWNER_PASSPHRASE', 'KV_REST_API_URL', 'KV_REST_API_TOKEN',
+    'VERCEL_ENV', 'VERCEL_PROJECT_PRODUCTION_URL', 'VERCEL_PROJECT_ID',
   ];
   for (const key of environmentKeys) delete process.env[key];
   const origin = 'https://local.example.com';
   const path = mode === 'rooms' ? '/api/rooms' : '/api/federation';
-  const local = (await import('.' + path + '.mjs')).default.fetch;
   const request = () => new globalThis.Request(origin + path);
-  const missing = await local(request());
+  const unconfigured = mode === 'rooms'
+    ? (await import('backyard-connect/adapters/vercel/rooms')).createVercelRoomsHandler({})
+    : (await import('backyard-connect/adapters/vercel/federation')).createVercelFederationHandlers({}).local;
+  const missing = await unconfigured(request());
   assert.equal(missing.status, 503);
   assert.equal(missing.headers.get('cache-control'), 'no-store');
   assert.deepEqual(await missing.json(), { error: 'configuration-unavailable' });
@@ -46,6 +50,7 @@ if (mode !== 'core') {
     assert.match(body[3], /^backyard:v1:sdk-vercel-test:/);
     return globalThis.Response.json({ result: body.length === 4 ? null : 1 });
   };
+  const local = (await import('.' + path + '.mjs')).default.fetch;
   assert.equal((await local(request())).status, 405);
   if (mode === 'federation') {
     const remote = (await import('./api/federation/peer.mjs')).default.fetch;

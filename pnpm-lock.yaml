@@ -88,6 +88,24 @@ importers:
         specifier: 24.10.1
         version: 24.10.1
 
+  examples/federation-demo:
+    dependencies:
+      '@backyard-connect/core':
+        specifier: workspace:*
+        version: link:../../packages/core
+      '@backyard-connect/federation':
+        specifier: workspace:*
+        version: link:../../packages/federation
+      '@backyard-connect/memory':
+        specifier: workspace:*
+        version: link:../../adapters/memory
+      '@backyard-connect/rooms-demo':
+        specifier: workspace:*
+        version: link:../rooms-demo
+      '@backyard-connect/vercel':
+        specifier: workspace:*
+        version: link:../../adapters/vercel
+
   examples/rooms-demo:
     dependencies:
       '@backyard-connect/core':

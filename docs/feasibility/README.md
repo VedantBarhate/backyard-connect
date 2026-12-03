@@ -54,7 +54,7 @@ Record deployment region, scrypt timing, ICE candidate types and network conditi
 
 ## Stage 5 hosted Federation
 
-Pending for Stage 7. Run A and B on independent HTTPS origins with separate configured owner credentials, keys, and Upstash stores. Configure reciprocal exact origins on the browser and server. Verify both users sign in locally, remain on their own sites, and exchange data after browser-direct CORS admission and signaling. Check preflight, credential omission, compatibility and expired/incompatible invites, cross-worker authorization and recovery, and the selected ICE paths across different networks. See the [Federation guide](../federation.md).
+Pending for Stage 7. Run A and B on independent HTTPS origins with separate owner credentials and Upstash stores. Share a new Smart Room Code to connect the instances. Verify both users sign in locally, remain on their own sites, and exchange data after browser-direct CORS admission and signaling. Check preflight, credential omission, compatibility and expired/incompatible invites, cross-worker authorization and recovery, and the selected ICE paths across different networks. See the [Federation guide](../federation.md).
 
 ## Stage 6 deployment templates
 

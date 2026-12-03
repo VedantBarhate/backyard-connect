@@ -3,20 +3,11 @@ import { copyFile, cp, mkdir, readFile, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import process from 'node:process';
 import { fileURLToPath, URL } from 'node:url';
-import { pageHeaders, roomAssets } from '../../examples/rooms-demo/build.mjs';
+import { federationPageHeaders, pageHeaders, roomAssets } from '../../examples/rooms-demo/build.mjs';
+import { federationDemo } from '../../examples/federation-demo/config.mjs';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
-const [first, second, ...extra] = process.argv.slice(2);
-assert.ok(first && second && !extra.length, 'Pass two distinct exact HTTPS Federation origins');
-function origin(input) {
-  const url = new URL(input);
-  assert.ok(url.origin === input && url.protocol === 'https:' && !url.port &&
-    /^[a-z0-9.-]+\.[a-z]{2,}$/.test(url.hostname), 'Use an exact HTTPS DNS origin on the default port');
-  return url.origin;
-}
-const a = origin(first);
-const b = origin(second);
-assert.notEqual(a, b, 'Supply distinct Federation origins');
+assert.equal(process.argv.length, 2, 'Run this command without peer URLs');
 const manifest = JSON.parse(await readFile(join(root, 'dist/sdk-package/package.json'), 'utf8'));
 const archive = join(root, 'dist', manifest.name + '-' + manifest.version + '.tgz');
 
@@ -49,19 +40,28 @@ export function observe(handler) {
 `);
 }
 
-async function prepare(name, mode, remote) {
+async function prepare(name, mode) {
+  const federation = mode === 'federation';
   const project = join(root, 'dist/stage-07', name);
   await mkdir(project, { recursive: true });
   await cp(join(root, 'templates', mode + '-vercel'), project, { recursive: true });
+  if (federation) {
+    const settings = {
+      BACKYARD_APPLICATION_ID: federationDemo.appId,
+      BACKYARD_APPLICATION_VERSION: federationDemo.appVersion,
+    };
+    await writeFile(join(project, 'federation-config.mjs'),
+      'export const federationConfig = ' + JSON.stringify(settings, null, 2) + ';\n');
+    await writeFile(join(project, '.env.example'),
+      '# Connect Upstash through Vercel Marketplace and set this Production secret.\nBACKYARD_OWNER_PASSPHRASE=\n');
+  }
   await addFixtureHeaders(project, mode);
   await copyFile(archive, join(project, 'backyard-connect.tgz'));
   const publicDir = join(project, 'public');
   await mkdir(publicDir, { recursive: true });
-  const assets = await roomAssets(remote ? { federationOrigins: [remote] } : {});
+  const assets = await roomAssets({ federation });
   await Promise.all(Object.entries(assets).map(([name, { bytes }]) => writeFile(join(publicDir, name), bytes)));
-  const headers = { ...pageHeaders };
-  if (remote) headers['Content-Security-Policy'] =
-    headers['Content-Security-Policy'].replace("connect-src 'self'", "connect-src 'self' " + remote);
+  const headers = federation ? federationPageHeaders() : pageHeaders;
   const config = JSON.parse(await readFile(join(project, 'vercel.json'), 'utf8'));
   await writeFile(join(project, 'vercel.json'), JSON.stringify({
     ...config,
@@ -76,6 +76,6 @@ async function prepare(name, mode, remote) {
 
 await Promise.all([
   prepare('rooms', 'rooms'),
-  prepare('federation-a', 'federation', b),
-  prepare('federation-b', 'federation', a),
+  prepare('federation-a', 'federation'),
+  prepare('federation-b', 'federation'),
 ]);

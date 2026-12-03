@@ -45,7 +45,11 @@ async function externalProject(mode, directory) {
   for (const file of examples) await copyFile(join(root, 'examples/sdk', file), join(directory, file));
   if (mode !== 'core') await copyFile(join(root, 'tests/sdk/managed-server.mjs'), join(directory, 'server.mjs'));
   await copyFile(join(root, 'tests/sdk/verify-node.mjs'), join(directory, 'verify-node.mjs'));
-  if (mode === 'rooms') await copyFile(join(root, 'tests/sdk/rooms-vercel.mjs'), join(directory, 'rooms-vercel.mjs'));
+  if (mode !== 'core') {
+    for (const file of [mode + '-vercel.mjs', 'redis-rest-response.mjs']) {
+      await copyFile(join(root, 'tests/sdk', file), join(directory, file));
+    }
+  }
   npmInstall(directory);
   const installed = join(directory, 'node_modules/backyard-connect');
   assert.equal(await realpath(installed), installed);
@@ -138,13 +142,13 @@ async function exercise(mode, { assets, server }) {
       let routes = new Map();
       if (server) {
         const result = await server.install({
-          mode, host, remoteOrigin: hosts[1 - i]?.url, passphrase: passphrases[i],
+          mode, host, passphrase: passphrases[i],
         });
         routes = result.routes;
         stores.push(result.store);
       }
-      const peerOrigin = hosts[1 - i]?.url;
-      const headers = peerOrigin ? { 'Content-Security-Policy': "default-src 'self'; connect-src 'self' " + peerOrigin } : {};
+      const headers = mode === 'federation'
+        ? { 'Content-Security-Policy': "default-src 'self'; connect-src 'self' http://127.0.0.1:*" } : {};
       host.install({ assets, routes, headers });
     }
     if (mode === 'federation') {
@@ -161,20 +165,20 @@ async function exercise(mode, { assets, server }) {
       })));
       await owner.evaluate(() => globalThis.example.start());
     } else {
-      await owner.evaluate(({ peer, passphrase }) => {
-        globalThis.client = globalThis.example(peer ? [peer] : undefined, Boolean(peer));
+      await owner.evaluate(({ federated, passphrase }) => {
+        globalThis.client = globalThis.example(federated);
         return globalThis.client.login(passphrase);
-      }, { peer: hosts[1]?.url, passphrase: passphrases[0] });
+      }, { federated: mode === 'federation', passphrase: passphrases[0] });
       const code = await owner.evaluate(async () => {
         const result = await globalThis.client.create();
         globalThis.connection = result.connection;
         return result.code;
       });
-      await guest.evaluate(async ({ federated, remote, passphrase, code }) => {
-        const app = globalThis.example(federated ? [remote] : undefined, federated);
+      await guest.evaluate(async ({ federated, passphrase, code }) => {
+        const app = globalThis.example(federated);
         if (federated) await app.login(passphrase);
         globalThis.connection = await app.join(code);
-      }, { federated: mode === 'federation', remote: hosts[0].url, passphrase: passphrases[1], code });
+      }, { federated: mode === 'federation', passphrase: passphrases[1], code });
     }
     await connectedAndExchanging(owner, guest);
     await Promise.all([owner.context().close(), guest.context().close()]);

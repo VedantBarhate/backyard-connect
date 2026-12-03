@@ -27,7 +27,8 @@ export interface FederationHandlerOptions {
   backend: Backend;
   store: AtomicStore;
   origin: string;
-  allowedRemoteOrigins: readonly string[];
+  /** When supplied, restrict admission and guest requests to these origins. */
+  allowedRemoteOrigins?: readonly string[];
   appId: string;
   appVersion: string;
   rateLimitSubject(request: Request): string;
@@ -40,7 +41,7 @@ export function createFederationHandlers({
   rateLimitSubject, allowLoopbackHttp = false, now = Date.now,
 }: FederationHandlerOptions) {
   const origin = federationOrigin(inputOrigin, allowLoopbackHttp);
-  const allowed = new Set(allowedRemoteOrigins.map((value) => federationOrigin(value, allowLoopbackHttp)));
+  const allowed = allowedRemoteOrigins && new Set(allowedRemoteOrigins.map((value) => federationOrigin(value, allowLoopbackHttp)));
   const compatibility = applicationCompatibilitySchema.parse({ protocolVersion: PROTOCOL_VERSION, appId, appVersion });
   const url = new URL(origin);
   const secure = url.protocol === 'https:';
@@ -111,8 +112,14 @@ export function createFederationHandlers({
   }
 
   async function remote(request: Request): Promise<Response> {
-    const requesting = request.headers.get('origin');
-    if (!requesting || requesting === origin || !allowed.has(requesting)) {
+    const requestOrigin = request.headers.get('origin') ?? '';
+    let requesting: string;
+    try {
+      requesting = federationOrigin(requestOrigin, allowLoopbackHttp);
+    } catch {
+      return json({ error: 'forbidden-origin' }, 403, { Vary: 'Origin' });
+    }
+    if (requesting === origin || (allowed && !allowed.has(requesting))) {
       return json({ error: 'forbidden-origin' }, 403, { Vary: 'Origin' });
     }
     const headers = {

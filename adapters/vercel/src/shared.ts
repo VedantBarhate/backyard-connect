@@ -1,9 +1,14 @@
+import { Buffer } from 'node:buffer';
+import { createHash, hkdfSync } from 'node:crypto';
 import { isIP } from 'node:net';
-import { createBackend } from '@backyard-connect/core/server';
+import { createBackend, createPassphraseVerifier } from '@backyard-connect/core/server';
 import { createRedisRestCommand, createRedisStore } from '@backyard-connect/redis';
 
 export type VercelEnvironment = Readonly<Record<string, string | undefined>>;
+type Model = 'rooms' | 'federation';
 type Handler = (request: Request) => Promise<Response>;
+
+const originKeys = { rooms: 'BACKYARD_ROOMS_ORIGIN', federation: 'BACKYARD_FEDERATION_ORIGIN' } as const;
 
 export function required(env: VercelEnvironment, key: string): string {
   const value = env[key];
@@ -11,24 +16,44 @@ export function required(env: VercelEnvironment, key: string): string {
   return value;
 }
 
-export function deploymentOrigin(env: VercelEnvironment, key: string): string {
-  const origin = required(env, key);
+export function deploymentOrigin(env: VercelEnvironment, model: Model): string {
+  const key = originKeys[model];
+  const host = env.VERCEL_ENV === 'production' && env.VERCEL_PROJECT_PRODUCTION_URL;
+  const origin = env[key] ?? (host ? 'https://' + host : required(env, key));
   const url = new URL(origin);
   if (url.protocol !== 'https:' || url.origin !== origin) throw new Error('Expected an exact HTTPS origin in ' + key);
   return origin;
 }
 
-export function deploymentBackend(env: VercelEnvironment) {
-  const command = createRedisRestCommand({
-    url: required(env, 'UPSTASH_REDIS_REST_URL'),
-    token: required(env, 'UPSTASH_REDIS_REST_TOKEN'),
-  });
-  const store = createRedisStore({ command, namespace: required(env, 'BACKYARD_REDIS_NAMESPACE') });
-  const backend = createBackend({
-    store,
-    ownerPassphraseVerifier: required(env, 'BACKYARD_OWNER_VERIFIER'),
-    guestTokenKey: required(env, 'BACKYARD_GUEST_TOKEN_KEY'),
-  });
+async function deploymentCredentials(env: VercelEnvironment, token: string, scope: string, model: Model) {
+  if (env.BACKYARD_OWNER_VERIFIER !== undefined || env.BACKYARD_GUEST_TOKEN_KEY !== undefined) {
+    return {
+      ownerPassphraseVerifier: required(env, 'BACKYARD_OWNER_VERIFIER'),
+      guestTokenKey: required(env, 'BACKYARD_GUEST_TOKEN_KEY'),
+    };
+  }
+
+  const passphrase = required(env, 'BACKYARD_OWNER_PASSPHRASE');
+  // The server-only Redis credential provides key material shared by all workers.
+  const info = 'backyard.' + model + '.credentials.v1';
+  const material = Buffer.from(hkdfSync('sha256', token, scope, info, 48));
+  return {
+    ownerPassphraseVerifier: await createPassphraseVerifier(passphrase, { salt: material.subarray(0, 16) }),
+    guestTokenKey: material.subarray(16).toString('base64url'),
+  };
+}
+
+export async function deploymentBackend(env: VercelEnvironment, origin: string, model: Model) {
+  // Use one complete credential pair, preferring explicit Upstash settings when supplied.
+  const explicitRedis = env.UPSTASH_REDIS_REST_URL !== undefined || env.UPSTASH_REDIS_REST_TOKEN !== undefined;
+  const url = required(env, explicitRedis ? 'UPSTASH_REDIS_REST_URL' : 'KV_REST_API_URL');
+  const token = required(env, explicitRedis ? 'UPSTASH_REDIS_REST_TOKEN' : 'KV_REST_API_TOKEN');
+  const project = env.VERCEL_ENV === 'production' && env.VERCEL_PROJECT_ID ? env.VERCEL_PROJECT_ID : origin;
+  const namespace = env.BACKYARD_REDIS_NAMESPACE ??
+    model + '-' + createHash('sha256').update(project).digest('hex').slice(0, 32);
+  const store = createRedisStore({ command: createRedisRestCommand({ url, token }), namespace });
+  const credentials = await deploymentCredentials(env, token, JSON.stringify([project, namespace]), model);
+  const backend = createBackend({ store, ...credentials });
   return { backend, store, rateLimitSubject };
 }
 

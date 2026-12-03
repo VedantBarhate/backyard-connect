@@ -57,6 +57,7 @@ const storeB = createMemoryStore(() => now);
 let a: ReturnType<typeof createFederationHandlers>;
 let b: ReturnType<typeof createFederationHandlers>;
 let upgradedA: ReturnType<typeof createFederationHandlers>;
+let inviteOnlyA: ReturnType<typeof createFederationHandlers>;
 let cookieA: string;
 let cookieB: string;
 
@@ -85,9 +86,11 @@ beforeAll(async () => {
   const options = {
     appId: compatibility.appId, appVersion: compatibility.appVersion, now: () => now, rateLimitSubject: () => 'tests',
   };
-  const baseA = { ...options, backend: backendA, store: storeA, origin: originA, allowedRemoteOrigins: [originB, partner] };
-  a = createFederationHandlers(baseA);
-  upgradedA = createFederationHandlers({ ...baseA, appVersion: '2.0.0' });
+  const baseA = { ...options, backend: backendA, store: storeA, origin: originA };
+  const allowedRemoteOrigins = [originB, partner];
+  a = createFederationHandlers({ ...baseA, allowedRemoteOrigins });
+  upgradedA = createFederationHandlers({ ...baseA, allowedRemoteOrigins, appVersion: '2.0.0' });
+  inviteOnlyA = createFederationHandlers(baseA);
   b = createFederationHandlers({ ...options, backend: backendB, store: storeB, origin: originB, allowedRemoteOrigins: [originA] });
   const [loginA, loginB] = await Promise.all([
     localA({ action: 'login', passphrase: passwordA }, ''),
@@ -128,6 +131,46 @@ describe('Federation HTTP boundary', () => {
     expect((await preflight('https://unknown.example.com', 'content-type')).headers.has('Access-Control-Allow-Origin')).toBe(false);
     expect((await remoteA({ action: 'login', passphrase: passwordA })).status).toBe(400);
     expect((await remoteA({ action: 'join' }, {}, 'null')).status).toBe(403);
+  });
+
+  it('admits a new HTTPS origin with a valid invite and binds the guest session to that origin', async () => {
+    const newcomer = 'https://newcomer.example.com';
+    const another = 'https://another.example.net';
+    const preflight = (origin: string) => inviteOnlyA.remote(new Request(originA + '/api/federation/peer', {
+      method: 'OPTIONS', headers: { Origin: origin, 'Access-Control-Request-Method': 'POST' },
+    }));
+    for (const invalid of ['null', originA, 'http://newcomer.example.com', 'https://127.0.0.1', 'https://printer.local']) {
+      const blocked = await preflight(invalid);
+      expect(blocked.status).toBe(403);
+      expect(blocked.headers.has('Access-Control-Allow-Origin')).toBe(false);
+    }
+    const accepted = await preflight(newcomer);
+    expect(accepted.status).toBe(204);
+    expect(accepted.headers.get('Access-Control-Allow-Origin')).toBe(newcomer);
+    expect(accepted.headers.has('Access-Control-Allow-Credentials')).toBe(false);
+    const invitation = await createInvite();
+    const request = joinBody(invitation);
+    const remote = (body: unknown, headers = {}, from = newcomer) => remoteA(body, headers, from, inviteOnlyA);
+    expect((await remote({ ...request, invite: 'bi1_' + 'b'.repeat(43) })).status).toBe(404);
+    expect((await remote({ ...request, compatibility: { ...compatibility, appVersion: '2.0.0' } })).status).toBe(409);
+
+    const joined = await remote(request);
+    expect(joined.status).toBe(201);
+    const guest = await joined.json();
+    const retry = await remote(request);
+    expect(retry.status).toBe(200);
+    expect((await retry.json()).token).toBe(guest.token);
+    expect((await remote(request, {}, another)).status).toBe(404);
+    expect((await remote({ ...request, proof: newProof() }, {}, another)).status).toBe(404);
+    expect((await remote({ ...request, proof: newProof() })).status).toBe(409);
+
+    const sync = { action: 'sync', roomId: invitation.roomId, generation: guest.generation, cursor: 0 };
+    const headers = { Authorization: 'Bearer ' + guest.token };
+    expect((await remote(sync, { Cookie: cookieA })).status).toBe(401);
+    expect((await remote(sync, headers, another)).status).toBe(401);
+    expect((await remote(sync, headers)).status).toBe(200);
+    expect((await remote({ action: 'leave', roomId: invitation.roomId }, headers)).status).toBe(200);
+    expect((await remote(request)).status).toBe(404);
   });
 
   it('checks required compatibility against the stored room before reserving, then preserves exact retry', async () => {

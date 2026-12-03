@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { createVercelRoomsHandler } from 'backyard-connect/adapters/vercel/rooms';
+import { redisRestResponse } from './redis-rest-response.mjs';
 
 const origin = 'https://rooms-sdk.example.com';
 const passphrase = 'local SDK owner passphrase';
@@ -17,18 +18,7 @@ const fetch = globalThis.fetch;
 globalThis.fetch = async (url, options) => {
   assert.equal(String(url), env.KV_REST_API_URL + '/');
   assert.ok(['Bearer fixture-standard-token', 'Bearer rotated-fixture-token'].includes(options.headers.Authorization));
-  const [command, , keyCount, key, mode, expected, action, value] = JSON.parse(options.body);
-  assert.equal(command, 'EVAL');
-  assert.equal(keyCount, '1');
-  assert.match(key, /^backyard:v1:rooms-[a-f0-9]{32}:/);
-  const current = values.get(key);
-  if (mode === undefined) return globalThis.Response.json({ result: current ?? null });
-  if (mode === 'missing' ? current !== undefined : current !== expected) {
-    return globalThis.Response.json({ result: 0 });
-  }
-  if (action === 'delete') values.delete(key);
-  else values.set(key, value);
-  return globalThis.Response.json({ result: 1 });
+  return redisRestResponse(values, options, /^backyard:v1:rooms-[a-f0-9]{32}:/);
 };
 
 function post(handler, body, { requestingOrigin = origin, headers = {} } = {}) {

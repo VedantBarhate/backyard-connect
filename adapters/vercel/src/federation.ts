@@ -3,14 +3,14 @@ import { deploymentBackend, deploymentOrigin, lazyConfiguration, required, route
 import type { VercelEnvironment } from './shared.js';
 
 export function createVercelFederationHandlers(env: VercelEnvironment) {
-  const configure = lazyConfiguration(() => {
-    const origin = deploymentOrigin(env, 'BACKYARD_FEDERATION_ORIGIN');
-    const allowedRemoteOrigins = required(env, 'BACKYARD_FEDERATION_ALLOWED_ORIGINS').split(',').map((value) => value.trim());
+  const configure = lazyConfiguration(async () => {
+    const origin = deploymentOrigin(env, 'federation');
+    const allowedRemoteOrigins = env.BACKYARD_FEDERATION_ALLOWED_ORIGINS?.split(',').map((value) => value.trim());
     return createFederationHandlers({
-      origin, allowedRemoteOrigins,
+      origin, ...(allowedRemoteOrigins === undefined ? {} : { allowedRemoteOrigins }),
       appId: required(env, 'BACKYARD_APPLICATION_ID'),
       appVersion: required(env, 'BACKYARD_APPLICATION_VERSION'),
-      ...deploymentBackend(env),
+      ...await deploymentBackend(env, origin, 'federation'),
     });
   });
   return { local: route(async () => (await configure()).local), remote: route(async () => (await configure()).remote) };

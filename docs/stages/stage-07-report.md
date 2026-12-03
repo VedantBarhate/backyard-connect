@@ -58,6 +58,26 @@ The original hosted run exposed friction in copying storage credentials, generat
 
 The adapter uses server-side key derivation with the Redis credential and deployment scope to give workers the same verifier salt and guest signing key. Existing deployments can retain their explicit credential pair. Changing the Redis token in simplified mode invalidates active credentials. The Node 24 workspace check and all three packed SDK consumer apps passed. The external Rooms consumer also verified sign-in and exact guest retry across independently initialized handlers with stubbed Redis, passphrase and token rotation, production origin validation, and failure on incomplete configuration. The pre-existing hosted Rooms and Redis results cover the explicit configuration. On 2026-12-04, the operator reported that connecting the Mumbai Upstash resource through Vercel Marketplace automatically added KV_REST_API_URL and KV_REST_API_TOKEN to the new Rooms project. After redeploying, the operator confirmed sign-in worked on the simplified deployment using the production domain and the single manually entered owner passphrase. This verifies deployment setup and sign-in. The full two-device Rooms regression was run on the earlier deployment.
 
+## Federation self-hosting setup
+
+Federation reuses the Rooms Vercel configuration for the stable Production domain, default Redis namespace, injected Marketplace credentials and owner passphrase. Each deployment still supplies the other deployment's exact trusted origin and uses the same application ID and version. The two instances require separate Redis databases. Existing projects can keep their explicit settings.
+
+The Node 24 workspace check and three external SDK consumer tests passed. The new Federation SDK fixture verifies sign-in on two independently configured instances with separate Redis stubs, stable credentials across workers, an allowlisted preflight, rejection of an incompatible join without consuming the invitation, and retry on the creator's separate worker. This is local evidence. Live Federation across two Vercel deployments is still pending.
+
+The hosted Federation demo generator now uses the same app ID and version as the local demo and configures each project to trust the other from the two input domains. This removes three manual environment entries from the paired demo. Both generated folders were installed outside the repository. Their packaged handlers initialized with just the passphrase and supplied Vercel/Marketplace settings, and accepted their generated peer preflight. No provider requests were made by this smoke check. SDK deployments still declare application compatibility and can optionally restrict admission to configured origins.
+
+### Invitation-only Federation
+
+The browser now takes the creator's exact HTTPS address from the Smart Room Code. The creator admits a compatible guest with a valid, unused invitation, then binds the guest credential to that room and the origin that joined. The browser omits cookies and refuses redirects on peer requests. The guest route requires the invite or bearer credential in addition to its CORS checks. Each deployment still protects its owner API with its own exact origin and local authentication. An explicit peer allowlist remains available for restricted deployments.
+
+The local and generated demos use the bundled demo identity and invite discovery. Hosted demo preparation takes no peer URLs. The Node 24 workspace check passed 36 tests, with seven opt-in Redis cases skipped in that local run. The HTTP regressions cover unconfigured HTTPS peers, invalid and incompatible invites, expiry and replay boundaries, and attempts to use the bearer from another origin. The Federation and Rooms browser suites and all three external SDK consumer suites passed locally. Both hosted Federation folders were generated without peer URL arguments, installed outside the repository, and confirmed locally to initialize and accept a valid HTTPS preflight from an unconfigured origin. Hosted testing of invitation-only Federation remains pending.
+
+### Federation GitHub import
+
+Both Vercel projects can now import the same example source from their respective GitHub repositories, using examples/federation-demo as the root. The example has a workspace package, a checked-in Vercel build, and local and peer API routes. It keeps the demo app identity in code and can discover peers by invitation. The standalone CLI artifact is still available for worker and timing evidence.
+
+Frozen workspace installation, the Federation asset build, the two-instance browser flow, and a smoke test of both API routes and Production CSP headers passed locally on Node 24. The two Git-import deployments have yet to be verified on Vercel.
+
 ## Manual actions and release readiness
 
 The [live verification checklist](../feasibility/stage-07-live.md) covers account setup, test app preparation, hosted Rooms and Federation, cross-worker evidence, device/network checks, and external ICE. It also describes which results and timings to retain.

@@ -1,7 +1,7 @@
 import { createBackend, createGuestTokenKey, createPassphraseVerifier } from 'backyard-connect/core/server';
 import { createMemoryStore } from 'backyard-connect/adapters/memory';
 
-export async function install({ mode, host, remoteOrigin, passphrase }) {
+export async function install({ mode, host, passphrase }) {
   const model = mode === 'rooms' ? await import('backyard-connect/rooms/server') : await import('backyard-connect/federation/server');
   const store = createMemoryStore();
   try {
@@ -13,7 +13,7 @@ export async function install({ mode, host, remoteOrigin, passphrase }) {
     const config = { backend, store, origin: host.url, rateLimitSubject: host.rateLimitSubject };
     if (mode === 'rooms') return { store, routes: new Map([['/api/rooms', model.createRoomsHandler(config)]]) };
     const handlers = model.createFederationHandlers({
-      ...config, allowedRemoteOrigins: [remoteOrigin], appId: 'sdk-fixture', appVersion: '1.0.0', allowLoopbackHttp: true,
+      ...config, appId: 'sdk-fixture', appVersion: '1.0.0', allowLoopbackHttp: true,
     });
     return {
       store,

@@ -3,10 +3,13 @@ import { pathToFileURL } from 'node:url';
 import { createBackend, createGuestTokenKey, createPassphraseVerifier } from '@backyard-connect/core/server';
 import { createMemoryStore } from '@backyard-connect/memory';
 import { createFederationHandlers } from '@backyard-connect/federation/server';
-import { pageHeaders, roomAssets } from '../rooms-demo/build.mjs';
+import { federationPageHeaders, roomAssets } from '../rooms-demo/build.mjs';
 import { openDemoHost } from '../rooms-demo/host.mjs';
+import { federationDemo } from './config.mjs';
 
-export async function serveFederationPair({ passphrases, ports = [0, 0], versions = ['1.0.0', '1.0.0'] }) {
+export async function serveFederationPair({
+  passphrases, ports = [0, 0], versions = [federationDemo.appVersion, federationDemo.appVersion],
+}) {
   if (passphrases[0] === passphrases[1]) throw new Error('Supply different owner passphrases for A and B');
   const verifiers = await Promise.all(passphrases.map(createPassphraseVerifier));
   const hosts = [];
@@ -23,18 +26,15 @@ export async function serveFederationPair({ passphrases, ports = [0, 0], version
       return createBackend({ store, ownerPassphraseVerifier: verifiers[i], guestTokenKey: createGuestTokenKey() });
     });
     await Promise.all(hosts.map(async (host, i) => {
-      const other = hosts[1 - i].url;
       const handlers = createFederationHandlers({
-        backend: backends[i], store: stores[i], origin: host.url, allowedRemoteOrigins: [other],
-        appId: 'backyard-demo', appVersion: versions[i], allowLoopbackHttp: true,
+        backend: backends[i], store: stores[i], origin: host.url,
+        appId: federationDemo.appId, appVersion: versions[i], allowLoopbackHttp: true,
         rateLimitSubject: host.rateLimitSubject,
       });
       host.install({
-        assets: await roomAssets({ federationOrigins: [other] }),
+        assets: await roomAssets({ federation: true }),
         routes: new Map([['/api/federation', handlers.local], ['/api/federation/peer', handlers.remote]]),
-        headers: { 'Content-Security-Policy': pageHeaders['Content-Security-Policy'].replace(
-          "connect-src 'self'", "connect-src 'self' " + other,
-        ) },
+        headers: federationPageHeaders({ allowLoopbackHttp: true }),
       });
     }));
     return { instances: hosts.map((host, i) => ({ origin: host.url, store: stores[i] })), close };
