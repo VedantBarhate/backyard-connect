@@ -9,7 +9,8 @@ export const pageHeaders = {
   'X-Content-Type-Options': 'nosniff',
 };
 
-export async function roomAssets() {
+export async function roomAssets({ federationOrigins } = {}) {
+  const federation = federationOrigins !== undefined;
   const stun = (process.env.BACKYARD_ROOMS_STUN_URLS ?? '').split(',').map((value) => value.trim()).filter(Boolean);
   if (stun.length > 8 || stun.some((value) => !/^stuns?:[A-Za-z0-9.:[\]-]+$/.test(value))) {
     throw new Error('BACKYARD_ROOMS_STUN_URLS accepts public STUN URLs only');
@@ -18,13 +19,22 @@ export async function roomAssets() {
     readFile(new URL('index.html', import.meta.url)),
     readFile(new URL('style.css', import.meta.url)),
     build({
-      entryPoints: [fileURLToPath(new URL('client.mjs', import.meta.url))],
+      entryPoints: [fileURLToPath(new URL(federation ? '../federation-demo/client.mjs' : 'client.mjs', import.meta.url))],
       platform: 'browser', bundle: true, format: 'esm', write: false,
-      define: { 'globalThis.BACKYARD_ROOMS_STUN_URLS': JSON.stringify(stun) },
+      define: {
+        'globalThis.BACKYARD_ROOMS_STUN_URLS': JSON.stringify(stun),
+        ...(federation ? { 'globalThis.BACKYARD_FEDERATION_ORIGINS': JSON.stringify(federationOrigins) } : {}),
+      },
     }),
   ]);
   return {
-    'index.html': { type: 'text/html; charset=utf-8', bytes: index },
+    'index.html': {
+      type: 'text/html; charset=utf-8',
+      bytes: federation ? index.toString('utf8')
+        .replaceAll('Backyard Rooms', 'Backyard Federation')
+        .replace('Host a private room or join with an invitation from its owner.',
+          'Sign in on your own instance, then host or join with a Smart Room Code.') : index,
+    },
     'style.css': { type: 'text/css; charset=utf-8', bytes: style },
     'client.js': { type: 'text/javascript; charset=utf-8', bytes: script.outputFiles[0].contents },
   };

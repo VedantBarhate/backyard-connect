@@ -7,13 +7,13 @@ Backyard Connect targets two online browsers exchanging text, JSON, or binary da
 | Protocol | Versioned signaling messages and runtime schemas | Workspace package with SDP and ICE schemas |
 | Core | Shared browser session and signaling contracts, plus separate backend ports | Standalone browser WebRTC transport and a separate Node backend service |
 | Rooms | Owner invites a guest to a private room hosted by one deployment | Single-instance Rooms browser client and Node handler |
-| Federation | Smart Room Code discovery and cross-instance admission through the room creator | Specified for Stage 5 |
+| Federation | Smart Room Code discovery and cross-instance admission through the room creator | Cross-instance Federation browser client and Node handler |
 | Public SDK | Independent Core, Rooms, and Federation entry points with a common connected-session contract | Public distribution layout deferred |
 | Adapters | Storage and host integrations that implement shared contracts | Memory and Redis adapters, plus the isolated Vercel feasibility probe |
 
-The dependency direction is Protocol → Core → Rooms/Federation → SDK, from dependency to consumer. The memory and Redis adapters consume the Node server storage contract. The Core server service depends on that contract. Core's browser entry uses the shared protocol validator, with no Node.js, UI framework, hosting, or storage dependency. Its `/server` entry is exposed under the Node export condition. The workspace package names are private. A clean consumer installation in Stage 6 will inform the npm distribution layout.
+The dependency direction is Protocol → Core → shared signaling → Rooms/Federation → SDK, from dependency to consumer. The memory and Redis adapters consume the Node server storage contract. The Core server service depends on that contract. Core's browser entry uses the shared protocol validator, with no Node.js, UI framework, hosting, or storage dependency. Its `/server` entry is exposed under the Node export condition. The workspace package names are private. A clean consumer installation in Stage 6 will inform the npm distribution layout.
 
-Rooms participants open the same deployment. Federation participants stay on their respective deployments. The joining browser contacts the creator's HTTPS signaling API. The creator owns the room record and guest reservation. Browser peers exchange application data directly when ICE finds a path, or through a configured TURN relay.
+Rooms participants open the same deployment. Rooms and Federation share the bounded signaling mailbox and peer-session lifecycle. Their owner and guest HTTP boundaries are separate. Federation participants stay on their respective deployments. The joining browser contacts the creator's HTTPS signaling API. The creator owns the room record and guest reservation. Federation admits the guest only after compatibility validation and scopes the remote bearer to the admitted origin. Browser peers exchange application data directly when ICE finds a path, or through a configured TURN relay.
 
 ## Core interfaces
 

@@ -27,6 +27,8 @@ See the [Core usage guide](examples/basic-p2p/README.md) for the full demo, sign
 
 To try owner login, guest invitations, and automatic WebRTC signaling, use the [Rooms demo](examples/rooms-demo/README.md).
 
+To connect two independent local instances with a Smart Room Code, use the [Federation demo](docs/federation.md).
+
 For Node.js applications, the [Core backend guide](docs/backend.md) covers owner sessions, room admission, readiness, rate limits, and the memory and Redis adapters.
 
 See the [handoff](BACKYARD_CONTEXT.md), [architecture](ARCHITECTURE.md), [roadmap](ROADMAP.md), and [current progress](PROGRESS.md).

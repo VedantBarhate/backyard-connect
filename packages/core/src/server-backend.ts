@@ -1,3 +1,5 @@
+import { applicationCompatibilitySchema, compatibleApplication } from '@backyard-connect/protocol';
+import type { ApplicationCompatibility } from '@backyard-connect/protocol';
 import { randomUUID } from 'node:crypto';
 import type { GuestReservation, ReservationResult, RoomAdmissionStore } from './server.js';
 import {
@@ -42,20 +44,21 @@ export interface RoomConnection {
   seat: 'owner' | 'guest';
   generation: number;
   generationStartedAtMs: number | null;
+  guestOrigin?: string;
 }
 export interface Invitation { token: string; expiresAtMs: number }
 export interface CreatedRoom { room: RoomView; invitation: Invitation }
 export type GuestJoinResult =
   | { status: 'reserved' | 'already-reserved'; roomId: string; guestToken: string; expiresAtMs: number }
-  | { status: 'invalid-or-expired' | 'occupied' };
+  | { status: 'invalid-or-expired' | 'occupied' | 'incompatible' };
 
 export interface Backend extends RoomAdmissionStore {
   authenticateOwner(request: { passphrase: string; rateLimitSubject: string }): Promise<OwnerSession>;
   requireOwner(token: string): Promise<{ expiresAtMs: number }>;
   logoutOwner(token: string): Promise<boolean>;
-  createRoom(ownerToken: string): Promise<CreatedRoom>;
+  createRoom(ownerToken: string, compatibility?: ApplicationCompatibility): Promise<CreatedRoom>;
   renewInvitation(ownerToken: string, roomId: string): Promise<Invitation>;
-  joinRoom(request: { roomId: string; invitationToken: string; retryProof: string; rateLimitSubject: string }): Promise<GuestJoinResult>;
+  joinRoom(request: { roomId: string; invitationToken: string; retryProof: string; rateLimitSubject: string; compatibility?: ApplicationCompatibility; guestOrigin?: string }): Promise<GuestJoinResult>;
   getRoom(roomId: string, credential: string): Promise<RoomView>;
   getRoomConnection(roomId: string, credential: string): Promise<RoomConnection>;
   restartRoomConnection(roomId: string, credential: string, generation: number): Promise<RoomConnection>;
@@ -65,6 +68,7 @@ export interface Backend extends RoomAdmissionStore {
 }
 
 interface Room {
+  compatibility?: ApplicationCompatibility;
   inviteDigest: string;
   inviteExpiresAtMs: number;
   ownerReady: boolean;
@@ -75,6 +79,7 @@ interface Room {
     retryProofDigest: string;
     tokenDigest: string;
     keyFingerprint: string;
+    origin?: string;
     ready: boolean;
   };
 }
@@ -166,7 +171,7 @@ export function createBackend(options: BackendOptions): Backend {
   }
 
   async function reserveGuest(request: GuestReservation): Promise<ReservationResult> {
-    const { roomId, invitationDigest, retryProofDigest } = request;
+    const { roomId, invitationDigest, retryProofDigest, compatibility, guestOrigin } = request;
     const recordKey = roomKey(roomId);
     if (typeof invitationDigest !== 'string' || invitationDigest.length !== 64 || !DIGEST.test(invitationDigest) ||
         typeof retryProofDigest !== 'string' || retryProofDigest.length !== 64 || !DIGEST.test(retryProofDigest)) {
@@ -177,9 +182,13 @@ export function createBackend(options: BackendOptions): Backend {
       if (!entry || !room || room.inviteExpiresAtMs <= at || !sameDigest(room.inviteDigest, invitationDigest)) {
         return { result: { status: 'invalid-or-expired' } };
       }
+      const expected = room.compatibility;
+      if (expected ? !compatibility || !compatibleApplication(expected, compatibility) : compatibility !== undefined) {
+        return { result: { status: 'incompatible' } };
+      }
       const guest = room.guest;
       if (guest) {
-        if (guest.keyFingerprint !== keyFingerprint) return { result: { status: 'invalid-or-expired' } };
+        if (guest.keyFingerprint !== keyFingerprint || guest.origin !== guestOrigin) return { result: { status: 'invalid-or-expired' } };
         return { result: sameDigest(guest.retryProofDigest, retryProofDigest)
           ? { status: 'already-reserved', reservationId: guest.reservationId, expiresAtMs: entry.expiresAtMs }
           : { status: 'occupied' } };
@@ -192,7 +201,10 @@ export function createBackend(options: BackendOptions): Backend {
           ...room,
           generation: (room.generation ?? 0) + 1,
           generationStartedAtMs: at,
-          guest: { reservationId, tokenDigest, retryProofDigest, keyFingerprint, ready: false },
+          guest: {
+            reservationId, tokenDigest, retryProofDigest, keyFingerprint, ready: false,
+            ...(guestOrigin === undefined ? {} : { origin: guestOrigin }),
+          },
         }, expiresAtMs: entry.expiresAtMs, commitBeforeMs: room.inviteExpiresAtMs },
       };
     });
@@ -202,6 +214,7 @@ export function createBackend(options: BackendOptions): Backend {
     return {
       room: view(roomId, room, expiresAtMs), seat, generation: room.generation ?? 0,
       generationStartedAtMs: room.generationStartedAtMs ?? null,
+      ...(seat === 'guest' && room.guest?.origin !== undefined ? { guestOrigin: room.guest.origin } : {}),
     };
   }
 
@@ -252,15 +265,19 @@ export function createBackend(options: BackendOptions): Backend {
         : { result: false });
     },
 
-    async createRoom(ownerToken) {
+    async createRoom(ownerToken, compatibility) {
       await requireOwner(ownerToken);
+      const configured = compatibility === undefined ? undefined : applicationCompatibilitySchema.parse(compatibility);
       for (let attempt = 0; attempt < 3; attempt++) {
         const roomId = randomUUID();
         const created = await storage.update<Room, CreatedRoom | null>(roomKey(roomId), (entry, at) => {
           if (entry) return { result: null };
           const expiresAtMs = at + policy.roomMs;
           const invitation = newInvitation(expiresAtMs, at);
-          const room = { inviteDigest: digest(invitation.token), inviteExpiresAtMs: invitation.expiresAtMs, ownerReady: false };
+          const room: Room = {
+            ...(configured === undefined ? {} : { compatibility: configured }),
+            inviteDigest: digest(invitation.token), inviteExpiresAtMs: invitation.expiresAtMs, ownerReady: false,
+          };
           return { result: { room: view(roomId, room, expiresAtMs), invitation }, next: { value: room, expiresAtMs } };
         });
         if (created) return created;
@@ -284,7 +301,7 @@ export function createBackend(options: BackendOptions): Backend {
       });
     },
 
-    async joinRoom({ roomId, invitationToken, retryProof, rateLimitSubject }) {
+    async joinRoom({ roomId, invitationToken, retryProof, rateLimitSubject, compatibility, guestOrigin }) {
       roomKey(roomId);
       validateRateSubject(rateLimitSubject);
       await throttle('guest-join', rateLimitSubject, policy.guestRate);
@@ -292,7 +309,10 @@ export function createBackend(options: BackendOptions): Backend {
       if (!hasKind(invitationToken, 'invite')) return { status: 'invalid-or-expired' };
       const invitationDigest = digest(invitationToken);
       const retryProofDigest = digest(retryProof);
-      const result = await reserveGuest({ roomId, invitationDigest, retryProofDigest });
+      const result = await reserveGuest({
+        roomId, invitationDigest, retryProofDigest, ...(compatibility === undefined ? {} : { compatibility }),
+      ...(guestOrigin === undefined ? {} : { guestOrigin }),
+      });
       if (!('reservationId' in result)) return result;
       return {
         status: result.status, roomId, expiresAtMs: result.expiresAtMs,
@@ -334,6 +354,7 @@ export function createBackend(options: BackendOptions): Backend {
         if (!entry) throw new BackendError('not-found', 'Room is closed or expired');
         const room = entry.value;
         const updated: Room = {
+          ...(room.compatibility === undefined ? {} : { compatibility: room.compatibility }),
           inviteDigest: room.inviteDigest, inviteExpiresAtMs: 0, ownerReady: false,
           generation: (room.generation ?? 0) + 1,
         };

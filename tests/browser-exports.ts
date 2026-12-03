@@ -15,3 +15,7 @@ export type { RoomsHandlerOptions } from '@backyard-connect/rooms/server';
 export { createRoomsClient } from '@backyard-connect/rooms';
 export type BrowserSession = ConnectedSession;
 export const browserSignalSchema = signalMessageSchema;
+
+// @ts-expect-error Federation server code is available only under the Node condition.
+export type { FederationHandlerOptions } from '@backyard-connect/federation/server';
+export { createFederationClient } from '@backyard-connect/federation';

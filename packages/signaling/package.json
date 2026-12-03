@@ -1,0 +1,26 @@
+{
+  "name": "@backyard-connect/signaling",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "exports": {
+    ".": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./server": {
+      "node": {
+        "types": "./dist/server.d.ts",
+        "default": "./dist/server.js"
+      }
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@backyard-connect/core": "workspace:*",
+    "@backyard-connect/protocol": "workspace:*",
+    "zod": "4.3.6"
+  }
+}

@@ -51,3 +51,7 @@ Upstash documents eventual consistency and separate read regions. Verify immedia
 Use the [Rooms deployment guide](../../examples/rooms-demo/README.md#deploy-one-vercel-project-with-upstash) for a single Vercel project and one Upstash primary. The same browser suite can target a disposable HTTPS instance. Record two independent browser contexts, owner login, guest access without a Vercel account, one guest seat, expired and replayed invitations, text and binary exchange, readiness, reconnect, and leave.
 
 Record deployment region, scrypt timing, ICE candidate types and network conditions, setup API request counts, and Redis command volume. Validate revocation across separate workers, any deployment-protection impact, and the local-versus-hosted differences. These hosted checks and the previous cross-origin, external STUN, forced TURN and cross-network checks remain pending.
+
+## Stage 5 hosted Federation
+
+Pending for Stage 7. Run A and B on independent HTTPS origins with separate configured owner credentials, keys, and Upstash stores. Configure reciprocal exact origins on the browser and server. Verify both users sign in locally, remain on their own sites, and exchange data after browser-direct CORS admission and signaling. Check preflight, credential omission, compatibility and expired/incompatible invites, cross-worker authorization and recovery, and the selected ICE paths across different networks. See the [Federation guide](../federation.md).

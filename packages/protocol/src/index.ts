@@ -40,3 +40,14 @@ export const signalMessageSchema = z.discriminatedUnion('kind', [
 ]);
 
 export type SignalMessage = z.infer<typeof signalMessageSchema>;
+
+export const applicationCompatibilitySchema = z.strictObject({
+  protocolVersion: z.number().int().min(1).max(65535),
+  appId: z.string().min(1).max(128).regex(/^[A-Za-z0-9][A-Za-z0-9._-]*(?![\s\S])/),
+  appVersion: z.string().min(1).max(64).regex(/^[A-Za-z0-9][A-Za-z0-9._+-]*(?![\s\S])/),
+});
+export type ApplicationCompatibility = z.infer<typeof applicationCompatibilitySchema>;
+
+export function compatibleApplication(expected: ApplicationCompatibility, actual: ApplicationCompatibility): boolean {
+  return expected.protocolVersion === actual.protocolVersion && expected.appId === actual.appId && expected.appVersion === actual.appVersion;
+}

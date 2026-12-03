@@ -11,6 +11,9 @@ importers:
       '@backyard-connect/core':
         specifier: workspace:*
         version: link:packages/core
+      '@backyard-connect/federation':
+        specifier: workspace:*
+        version: link:packages/federation
       '@backyard-connect/memory':
         specifier: workspace:*
         version: link:adapters/memory
@@ -23,6 +26,9 @@ importers:
       '@backyard-connect/rooms':
         specifier: workspace:*
         version: link:packages/rooms
+      '@backyard-connect/signaling':
+        specifier: workspace:*
+        version: link:packages/signaling
       '@eslint/js':
         specifier: 10.0.1
         version: 10.0.1(eslint@10.16.0)
@@ -88,6 +94,21 @@ importers:
         specifier: workspace:*
         version: link:../protocol
 
+  packages/federation:
+    dependencies:
+      '@backyard-connect/core':
+        specifier: workspace:*
+        version: link:../core
+      '@backyard-connect/protocol':
+        specifier: workspace:*
+        version: link:../protocol
+      '@backyard-connect/signaling':
+        specifier: workspace:*
+        version: link:../signaling
+      zod:
+        specifier: 4.3.6
+        version: 4.3.6
+
   packages/protocol:
     dependencies:
       zod:
@@ -95,6 +116,18 @@ importers:
         version: 4.3.6
 
   packages/rooms:
+    dependencies:
+      '@backyard-connect/core':
+        specifier: workspace:*
+        version: link:../core
+      '@backyard-connect/signaling':
+        specifier: workspace:*
+        version: link:../signaling
+      zod:
+        specifier: 4.3.6
+        version: 4.3.6
+
+  packages/signaling:
     dependencies:
       '@backyard-connect/core':
         specifier: workspace:*

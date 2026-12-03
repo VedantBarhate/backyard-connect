@@ -18,7 +18,9 @@
     "test:redis": "node tests/require-redis.mjs && vitest run tests/backend.test.ts",
     "demo:rooms": "pnpm build && node examples/rooms-demo/serve.mjs",
     "test:rooms": "node tests/rooms-browser.mjs",
-    "rooms:secrets": "node examples/rooms-demo/secrets.mjs"
+    "rooms:secrets": "node examples/rooms-demo/secrets.mjs",
+    "demo:federation": "pnpm build && node examples/federation-demo/serve.mjs",
+    "test:federation": "node tests/federation-browser.mjs"
   },
   "devDependencies": {
     "@backyard-connect/core": "workspace:*",
@@ -34,6 +36,8 @@
     "@backyard-connect/redis": "workspace:*",
     "@types/node": "24.10.1",
     "redis": "5.10.0",
-    "@backyard-connect/rooms": "workspace:*"
+    "@backyard-connect/rooms": "workspace:*",
+    "@backyard-connect/federation": "workspace:*",
+    "@backyard-connect/signaling": "workspace:*"
   }
 }

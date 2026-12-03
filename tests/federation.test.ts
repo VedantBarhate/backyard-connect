@@ -1,0 +1,177 @@
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
+import { createAdmissionRetryProof, createBackend, createGuestTokenKey, createPassphraseVerifier } from '@backyard-connect/core/server';
+import { createMemoryStore } from '@backyard-connect/memory';
+import { createJsonCaller } from '@backyard-connect/signaling';
+import { PROTOCOL_VERSION } from '@backyard-connect/protocol';
+import { decodeSmartRoomCode, encodeSmartRoomCode } from '@backyard-connect/federation';
+import { createFederationHandlers } from '@backyard-connect/federation/server';
+
+const originA = 'https://alice.example.com';
+const originB = 'https://bob.example.com';
+const partner = 'https://partner.example.com';
+const passwordA = 'Alice fixture passphrase';
+const passwordB = 'Bob fixture passphrase';
+const compatibility = { protocolVersion: PROTOCOL_VERSION, appId: 'demo', appVersion: '1.0.0' };
+const storedCode = {
+  v: 1 as const, origin: originA, roomId: 'bbc4fec6-156c-46e6-8b29-ef66f370d840',
+  invite: 'bi1_' + 'a'.repeat(43), compatibility,
+};
+const newProof = createAdmissionRetryProof;
+
+describe('Smart Room Codes', () => {
+  it('round-trips the versioned invitation without a directory', () => {
+    const code = encodeSmartRoomCode(storedCode);
+    expect(code).toMatch(/^BYC1\.[A-Za-z0-9_-]+$/);
+    expect(decodeSmartRoomCode(code)).toEqual(storedCode);
+    const local = { ...storedCode, origin: 'http://127.0.0.1:4181' };
+    const devCode = encodeSmartRoomCode(local, true);
+    expect(() => decodeSmartRoomCode(devCode)).toThrow('Invalid Smart Room Code');
+    expect(decodeSmartRoomCode(devCode, true)).toEqual(local);
+  });
+
+  it('bounds untrusted remote JSON responses before accepting a body', async () => {
+    vi.stubGlobal('fetch', async () => Response.json({ value: 'a'.repeat(520_000) + 'b'.repeat(20_000) }));
+    try {
+      const call = createJsonCaller(new URL('/api/federation/peer', originA), { credentials: 'omit' });
+      await expect(call({ action: 'sync' })).rejects.toMatchObject({ code: 'invalid-response', status: 502 });
+    } finally {
+      vi.unstubAllGlobals();
+    }
+  });
+
+  it('rejects malformed, oversized, unsupported, and unsafe discovery input', () => {
+    const inject = (data: unknown) => 'BYC1.' + Buffer.from(JSON.stringify(data)).toString('base64url');
+    for (const code of ['BYC1.=', 'BYC2.abc', 'x'.repeat(2049), inject({ ...storedCode, v: 2 }),
+      inject({ ...storedCode, compatibility: undefined }), inject({ ...storedCode, extra: true }),
+    ]) expect(() => decodeSmartRoomCode(code)).toThrow('Invalid Smart Room Code');
+    for (const origin of ['http://alice.example.com', 'https://alice.example.com/', 'https://alice.example.com/a',
+      'https://alice.example.com?param', 'https://alice.example.com#fragment', 'https://me@alice.example.com',
+      'https://127.0.0.1', 'https://[::1]', 'https://printer.local', 'https://alice.example.com:444',
+    ]) expect(() => decodeSmartRoomCode(inject({ ...storedCode, origin }), true)).toThrow('Invalid Smart Room Code');
+  });
+});
+
+let now = Date.now();
+const storeA = createMemoryStore(() => now);
+const storeB = createMemoryStore(() => now);
+let a: ReturnType<typeof createFederationHandlers>;
+let b: ReturnType<typeof createFederationHandlers>;
+let upgradedA: ReturnType<typeof createFederationHandlers>;
+let cookieA: string;
+let cookieB: string;
+
+function jsonRequest(target: string, requester: string, input: unknown, headers: Record<string, string> = {}) {
+  return new Request(target, {
+    method: 'POST', headers: { Origin: requester, 'Content-Type': 'application/json', ...headers },
+    body: JSON.stringify(input),
+  });
+}
+function localA(body: unknown, cookie = cookieA) {
+  return a.local(jsonRequest(originA + '/api/federation', originA, body, { Cookie: cookie }));
+}
+function remoteA(body: unknown, headers: Record<string, string> = {}, requester = originB, handler = a) {
+  return handler.remote(jsonRequest(originA + '/api/federation/peer', requester, body, headers));
+}
+
+beforeAll(async () => {
+  const [verifierA, verifierB] = await Promise.all([createPassphraseVerifier(passwordA), createPassphraseVerifier(passwordB)]);
+  const backendA = createBackend({
+    store: storeA, ownerPassphraseVerifier: verifierA, guestTokenKey: createGuestTokenKey(), now: () => now,
+    policy: { invitationMs: 5000 },
+  });
+  const backendB = createBackend({
+    store: storeB, ownerPassphraseVerifier: verifierB, guestTokenKey: createGuestTokenKey(), now: () => now,
+  });
+  const options = {
+    appId: compatibility.appId, appVersion: compatibility.appVersion, now: () => now, rateLimitSubject: () => 'tests',
+  };
+  const baseA = { ...options, backend: backendA, store: storeA, origin: originA, allowedRemoteOrigins: [originB, partner] };
+  a = createFederationHandlers(baseA);
+  upgradedA = createFederationHandlers({ ...baseA, appVersion: '2.0.0' });
+  b = createFederationHandlers({ ...options, backend: backendB, store: storeB, origin: originB, allowedRemoteOrigins: [originA] });
+  const [loginA, loginB] = await Promise.all([
+    localA({ action: 'login', passphrase: passwordA }, ''),
+    b.local(jsonRequest(originB + '/api/federation', originB, { action: 'login', passphrase: passwordB })),
+  ]);
+  if (!loginA.ok || !loginB.ok) throw new Error('Could not establish both fixture owner sessions');
+  cookieA = loginA.headers.get('Set-Cookie')?.split(';')[0] ?? '';
+  cookieB = loginB.headers.get('Set-Cookie')?.split(';')[0] ?? '';
+}, 15_000);
+
+afterAll(() => { storeA.dispose(); storeB.dispose(); });
+
+async function createInvite() {
+  const response = await localA({ action: 'create' });
+  expect(response.status).toBe(201);
+  const { invitation } = await response.json();
+  return decodeSmartRoomCode(invitation.code);
+}
+function joinBody(invite: Awaited<ReturnType<typeof createInvite>>, proof = newProof()) {
+  return { action: 'join', roomId: invite.roomId, invite: invite.invite, proof, compatibility: invite.compatibility };
+}
+
+describe('Federation HTTP boundary', () => {
+  it('keeps owner authorization local and limits preflight and actual remote calls to configured origins', async () => {
+    expect((await localA({ action: 'authorize' }, cookieB)).status).toBe(401);
+    expect((await b.local(jsonRequest(originB, originB, { action: 'authorize' }, { Cookie: cookieB }))).status).toBe(200);
+    expect((await a.local(jsonRequest(originA, originB, { action: 'create' }, { Cookie: cookieA }))).status).toBe(403);
+    const preflight = (origin: string, headers: string) => a.remote(new Request(originA + '/api/federation/peer', {
+      method: 'OPTIONS', headers: {
+        Origin: origin, 'Access-Control-Request-Method': 'POST', 'Access-Control-Request-Headers': headers,
+      },
+    }));
+    const accepted = await preflight(originB, 'authorization,content-type');
+    expect(accepted.status).toBe(204);
+    expect(accepted.headers.get('Access-Control-Allow-Origin')).toBe(originB);
+    expect(accepted.headers.has('Access-Control-Allow-Credentials')).toBe(false);
+    expect((await preflight(originB, 'authorization,x-extra')).status).toBe(403);
+    expect((await preflight('https://unknown.example.com', 'content-type')).headers.has('Access-Control-Allow-Origin')).toBe(false);
+    expect((await remoteA({ action: 'login', passphrase: passwordA })).status).toBe(400);
+    expect((await remoteA({ action: 'join' }, {}, 'null')).status).toBe(403);
+  });
+
+  it('checks required compatibility against the stored room before reserving, then preserves exact retry', async () => {
+    const invitation = await createInvite();
+    const request = joinBody(invitation);
+    const missing = { ...request, compatibility: { appId: compatibility.appId } };
+    expect((await remoteA(missing)).status).toBe(400);
+    for (const mismatch of [{ protocolVersion: 2 }, { appId: 'other' }, { appVersion: '2.0.0' }]) {
+      const wrong = await remoteA({ ...request, compatibility: { ...compatibility, ...mismatch } });
+      expect(wrong.status).toBe(409);
+      expect(await wrong.json()).toEqual({ error: 'incompatible' });
+    }
+    const storedMismatch = await remoteA({ ...request, compatibility: { ...compatibility, appVersion: '2.0.0' } }, {}, originB, upgradedA);
+    expect(await storedMismatch.json()).toEqual({ error: 'incompatible' });
+
+    const blocked = await remoteA(request, {}, 'https://unknown.example.com');
+    expect(blocked.status).toBe(403);
+    const joined = await remoteA(request);
+    expect(joined.status).toBe(201);
+    const guest = await joined.json();
+    const retry = await remoteA(request);
+    expect(retry.status).toBe(200);
+    expect((await retry.json()).token).toBe(guest.token);
+    expect((await remoteA(request, {}, partner)).status).toBe(404);
+    expect(await (await remoteA({ ...request, proof: newProof() })).json()).toEqual({ error: 'occupied' });
+    expect(await storeB.read('room:' + invitation.roomId)).toBeNull();
+  });
+
+  it('rejects expired invitations and enforces room-scoped remote signaling and leave', async () => {
+    const old = await createInvite();
+    now += 5000;
+    expect((await remoteA(joinBody(old))).status).toBe(404);
+    const invitation = await createInvite();
+    const guest = await (await remoteA(joinBody(invitation))).json();
+    const headers = { Authorization: 'Bearer ' + guest.token };
+    const other = await createInvite();
+    expect((await remoteA({ action: 'sync', roomId: other.roomId, generation: guest.generation, cursor: 0 }, headers)).status).toBe(401);
+
+    const sync = { action: 'sync', roomId: invitation.roomId, generation: guest.generation, cursor: 0 };
+    expect((await remoteA(sync, { Cookie: cookieA })).status).toBe(401);
+    expect((await remoteA(sync, headers)).status).toBe(200);
+    expect((await remoteA(sync, headers, partner)).status).toBe(401);
+    expect((await remoteA({ action: 'leave', roomId: invitation.roomId }, headers)).status).toBe(200);
+    expect((await remoteA(sync, headers)).status).toBe(401);
+    expect((await remoteA(joinBody(invitation))).status).toBe(404);
+  });
+});

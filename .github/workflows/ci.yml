@@ -23,6 +23,8 @@ jobs:
         run: pnpm test:browser
       - if: runner.os == 'Linux'
         run: pnpm test:rooms
+      - if: runner.os == 'Linux'
+        run: pnpm test:federation
   redis-contract:
     runs-on: ubuntu-latest
     services:
