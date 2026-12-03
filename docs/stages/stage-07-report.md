@@ -54,11 +54,9 @@ Connected peers still synchronize readiness and room state. Until the signaling 
 
 ## Rooms self-hosting setup
 
-The current Vercel adapter requires an exact HTTPS origin, Redis namespace, owner verifier, guest token key, and the two Upstash REST settings. This was a usability concern raised during live testing. A deployment setup flow could provision or connect durable storage, generate the verifier and guest key, and configure the origin and namespace from the project context. The host could then provide just their chosen passphrase as the application-specific input. This deployment UX remains a follow-up. Room guests use the invitation.
+The original hosted run exposed friction in copying storage credentials, generating two owner-related variables, and configuring the origin. For a fresh Rooms project, the simplified Vercel adapter uses the platform's production domain and a project-specific namespace. The Upstash integration supplies the Redis endpoint and token. The deployer supplies `BACKYARD_OWNER_PASSPHRASE` as a Production secret with the existing 12-character minimum. The ready-to-use [Rooms guide](../../examples/rooms-demo/README.md#deploy-one-vercel-project-with-upstash) describes the flow.
 
-## Rooms self-hosting setup
-
-The operator identified manual owner credential generation, copying Redis credentials, and configuring the production origin as setup friction. The current Vercel adapter requires six settings. These are one-time deployment settings. A simpler deployment template could connect managed Redis, generate and retain the server-side owner verifier and guest key, and derive a canonical origin and deployment namespace. The intended owner input would be their chosen passphrase. This is a follow-up design item. The hosted test exercised the current manual flow.
+The adapter uses server-side key derivation with the Redis credential and deployment scope to give workers the same verifier salt and guest signing key. Existing deployments can retain their explicit credential pair. Changing the Redis token in simplified mode invalidates active credentials. The Node 24 workspace check and all three packed SDK consumer apps passed. The external Rooms consumer also verified sign-in and exact guest retry across independently initialized handlers with stubbed Redis, passphrase and token rotation, production origin validation, and failure on incomplete configuration. The pre-existing hosted Rooms and Redis results cover the explicit configuration. A live run of the simplified path remains pending.
 
 ## Manual actions and release readiness
 

@@ -37,16 +37,19 @@ function rateLimitSubject(request: Request): string {
   return isIP(ip) ? ip : 'unavailable';
 }
 
-export function lazyConfiguration<T>(configure: () => T): () => T {
-  let configured: T | undefined;
-  return () => configured ??= configure();
+export function lazyConfiguration<T>(configure: () => T | Promise<T>): () => Promise<T> {
+  let configured: Promise<T> | undefined;
+  return () => configured ??= Promise.resolve().then(configure).catch((error: unknown) => {
+    configured = undefined;
+    throw error;
+  });
 }
 
-export function route(configure: () => Handler): Handler {
+export function route(configure: () => Promise<Handler>): Handler {
   return async (request) => {
     let handle: Handler;
     try {
-      handle = configure();
+      handle = await configure();
     } catch {
       return Response.json({ error: 'configuration-unavailable' }, {
         status: 503, headers: { 'Cache-Control': 'no-store' },

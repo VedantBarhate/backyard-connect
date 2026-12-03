@@ -45,6 +45,7 @@ async function externalProject(mode, directory) {
   for (const file of examples) await copyFile(join(root, 'examples/sdk', file), join(directory, file));
   if (mode !== 'core') await copyFile(join(root, 'tests/sdk/managed-server.mjs'), join(directory, 'server.mjs'));
   await copyFile(join(root, 'tests/sdk/verify-node.mjs'), join(directory, 'verify-node.mjs'));
+  if (mode === 'rooms') await copyFile(join(root, 'tests/sdk/rooms-vercel.mjs'), join(directory, 'rooms-vercel.mjs'));
   npmInstall(directory);
   const installed = join(directory, 'node_modules/backyard-connect');
   assert.equal(await realpath(installed), installed);

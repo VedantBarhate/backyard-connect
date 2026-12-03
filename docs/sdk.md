@@ -86,19 +86,26 @@ Rooms and Federation return a `RoomSession` with readiness, room updates, reconn
 
 The Node handlers take standard `Request` objects and return `Response` objects. Supply the Core backend and its store to your handler, and derive the rate-limit subject from trusted hosting metadata. See the [Node backend guide](backend.md) for storage and credential APIs.
 
-The [Vercel templates](../templates/README.md) wire the same Node handlers to Upstash REST and take their configuration from server environment variables. Their exact origins are required. The Vercel adapter uses the platform's forwarded client address for rate limiting. Keep a configured Redis primary available to all workers for the instance.
+The [Vercel templates](../templates/README.md) wire the Node handlers to Upstash REST. The Vercel adapter uses the platform's forwarded client address for rate limiting. Keep a configured Redis primary available to all workers for the instance.
 
-| Environment variable | Value |
+### Rooms on Vercel
+
+Connect an Upstash database in Vercel Marketplace and add `BACKYARD_OWNER_PASSPHRASE` as a server-only Production secret. Use at least 12 characters. With Vercel's system environment variables enabled, the stable production domain supplies the exact origin and the project ID supplies the default namespace. The adapter prepares a scrypt verifier and a guest key consistently across workers. [Vercel system variables](https://vercel.com/docs/environment-variables/system-environment-variables) · [Upstash Marketplace integration](https://vercel.com/marketplace/upstash/upstash-kv)
+
+| Optional setting | Use |
 | --- | --- |
-| `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN` | REST URL and server-only token for the authoritative Upstash primary |
-| `BACKYARD_REDIS_NAMESPACE` | Unique deployment namespace within the Redis store |
-| `BACKYARD_OWNER_VERIFIER`, `BACKYARD_GUEST_TOKEN_KEY` | Generated secrets, stable across workers for a deployment |
-| `BACKYARD_ROOMS_ORIGIN` | Rooms deployment's exact HTTPS origin |
-| `BACKYARD_FEDERATION_ORIGIN` | Federation deployment's exact HTTPS origin |
-| `BACKYARD_FEDERATION_ALLOWED_ORIGINS` | Comma-separated exact HTTPS origins of the permitted remote browser deployments |
-| `BACKYARD_APPLICATION_ID`, `BACKYARD_APPLICATION_VERSION` | Matching app ID and exact version on compatible Federation deployments |
+| `UPSTASH_REDIS_REST_URL`, `UPSTASH_REDIS_REST_TOKEN` | Set the complete pair for a separately managed Redis database. It takes precedence over the Marketplace `KV_REST_API_URL` and `KV_REST_API_TOKEN` pair. |
+| `BACKYARD_ROOMS_ORIGIN` | Override the exact HTTPS origin. Required for previews or when the production domain is unavailable. |
+| `BACKYARD_REDIS_NAMESPACE` | Override the project-specific Redis namespace. Keep the existing value when continuing to use an existing database namespace. |
+| `BACKYARD_OWNER_VERIFIER`, `BACKYARD_GUEST_TOKEN_KEY` | Set both to retain the explicit credential mode. This pair takes precedence over `BACKYARD_OWNER_PASSPHRASE`. |
 
-Supply `BACKYARD_OWNER_PASSPHRASE` in a trusted local environment and run `pnpm rooms:secrets` after the workspace build to generate the verifier and key. Treat the generated output as secret. Generate a separate verifier and key for each Federation instance. Keep all credentials out of the browser bundle, application repository, and build logs.
+The simplified mode derives its stable verifier salt and guest key from the server-only Redis token and deployment scope. Rotating the Redis token in this mode invalidates owner and guest sessions. Changing the passphrase invalidates owner sessions. To switch an existing deployment to the simplified mode, set the passphrase and remove both explicit credential variables, then redeploy and have both participants sign in or join again. Keep application credentials and Redis tokens out of browser bundles, Git, and logs.
+
+### Federation on Vercel
+
+Configure each Federation deployment with an exact `BACKYARD_FEDERATION_ORIGIN`, its own Redis store and `BACKYARD_REDIS_NAMESPACE`, and a comma-separated `BACKYARD_FEDERATION_ALLOWED_ORIGINS`. Set matching `BACKYARD_APPLICATION_ID` and `BACKYARD_APPLICATION_VERSION` values. Supply `UPSTASH_REDIS_REST_URL` and `UPSTASH_REDIS_REST_TOKEN` on each deployment.
+
+To generate each instance's `BACKYARD_OWNER_VERIFIER` and `BACKYARD_GUEST_TOKEN_KEY`, run `pnpm rooms:secrets` after the workspace build with `BACKYARD_OWNER_PASSPHRASE` set in a trusted local environment.
 
 ## Verify the packed SDK
 

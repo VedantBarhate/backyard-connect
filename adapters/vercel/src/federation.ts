@@ -13,5 +13,5 @@ export function createVercelFederationHandlers(env: VercelEnvironment) {
       ...deploymentBackend(env),
     });
   });
-  return { local: route(() => configure().local), remote: route(() => configure().remote) };
+  return { local: route(async () => (await configure()).local), remote: route(async () => (await configure()).remote) };
 }

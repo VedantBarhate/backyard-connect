@@ -4,6 +4,7 @@ import { BackendError, createGuestTokenKey, createPassphraseVerifier } from 'bac
 import { createRedisStore } from 'backyard-connect/adapters/redis';
 
 const mode = process.argv[2];
+if (mode === 'rooms') await import('./rooms-vercel.mjs');
 assert.throws(() => createRedisStore({ namespace: 'bad/namespace', command: async () => null }), BackendError);
 await assert.rejects(import('backyard-connect/internal/core/index.js'), { code: 'ERR_PACKAGE_PATH_NOT_EXPORTED' });
 await assert.rejects(import('backyard-connect'), { code: 'ERR_PACKAGE_PATH_NOT_EXPORTED' });

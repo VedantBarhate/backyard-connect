@@ -37,11 +37,15 @@ function derive(passphrase: string, salt: Buffer): Promise<Buffer> {
   });
 }
 
-export async function createPassphraseVerifier(passphrase: string): Promise<string> {
+export async function createPassphraseVerifier(
+  passphrase: string,
+  { salt = randomBytes(16) }: { /** A unique, high-entropy salt shared by workers when they must derive the same verifier. */ salt?: Uint8Array } = {},
+): Promise<string> {
   validatePassphrase(passphrase);
   if ([...passphrase].length < 12) throw new BackendError('invalid-input', 'Use at least 12 characters for the passphrase');
-  const salt = randomBytes(16);
-  return 'scrypt-v1$' + salt.toString('base64url') + '$' + (await derive(passphrase, salt)).toString('base64url');
+  if (salt.byteLength !== 16) throw new BackendError('invalid-input', 'Passphrase salt must be 16 bytes');
+  const saltBytes = Buffer.from(salt);
+  return 'scrypt-v1$' + saltBytes.toString('base64url') + '$' + (await derive(passphrase, saltBytes)).toString('base64url');
 }
 
 export function passphraseVerifier(verifier: string): (passphrase: string) => Promise<boolean> {
