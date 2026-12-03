@@ -12,7 +12,7 @@
   "dependencies": {
     "@backyard-connect/core": "workspace:*",
     "@backyard-connect/memory": "workspace:*",
-    "@backyard-connect/redis": "workspace:*",
+    "@backyard-connect/vercel": "workspace:*",
     "@backyard-connect/rooms": "workspace:*"
   },
   "devDependencies": {

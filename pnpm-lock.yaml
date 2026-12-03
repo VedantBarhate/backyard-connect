@@ -69,6 +69,25 @@ importers:
         specifier: workspace:*
         version: link:../../packages/core
 
+  adapters/vercel:
+    dependencies:
+      '@backyard-connect/core':
+        specifier: workspace:*
+        version: link:../../packages/core
+      '@backyard-connect/federation':
+        specifier: workspace:*
+        version: link:../../packages/federation
+      '@backyard-connect/redis':
+        specifier: workspace:*
+        version: link:../redis
+      '@backyard-connect/rooms':
+        specifier: workspace:*
+        version: link:../../packages/rooms
+    devDependencies:
+      '@types/node':
+        specifier: 24.10.1
+        version: 24.10.1
+
   examples/rooms-demo:
     dependencies:
       '@backyard-connect/core':
@@ -77,12 +96,12 @@ importers:
       '@backyard-connect/memory':
         specifier: workspace:*
         version: link:../../adapters/memory
-      '@backyard-connect/redis':
-        specifier: workspace:*
-        version: link:../../adapters/redis
       '@backyard-connect/rooms':
         specifier: workspace:*
         version: link:../../packages/rooms
+      '@backyard-connect/vercel':
+        specifier: workspace:*
+        version: link:../../adapters/vercel
     devDependencies:
       esbuild:
         specifier: 0.28.2

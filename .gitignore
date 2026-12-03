@@ -11,6 +11,7 @@ coverage/
 test-results/
 playwright-report/
 playwright/.cache/
+backyard-connect*.tgz
 
 # Local configuration and credentials
 .env

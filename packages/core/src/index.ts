@@ -1,4 +1,5 @@
 import type { SignalMessage } from '@backyard-connect/protocol';
+export type { SignalMessage };
 
 export { createPeer, PeerError } from './peer.js';
 

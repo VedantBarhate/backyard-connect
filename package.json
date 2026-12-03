@@ -7,7 +7,7 @@
   },
   "packageManager": "pnpm@10.28.2",
   "scripts": {
-    "build": "pnpm -r run build",
+    "build": "pnpm -r run build && node packages/sdk/build.mjs",
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.browser.json --noEmit",
     "lint": "eslint .",
     "test": "vitest run",
@@ -20,7 +20,9 @@
     "test:rooms": "node tests/rooms-browser.mjs",
     "rooms:secrets": "node examples/rooms-demo/secrets.mjs",
     "demo:federation": "pnpm build && node examples/federation-demo/serve.mjs",
-    "test:federation": "node tests/federation-browser.mjs"
+    "test:federation": "node tests/federation-browser.mjs",
+    "pack:sdk": "pnpm build && npm pack ./dist/sdk-package --pack-destination ./dist",
+    "test:sdk": "npm pack ./dist/sdk-package --pack-destination ./dist --silent && node tests/sdk-consumers.mjs"
   },
   "devDependencies": {
     "@backyard-connect/core": "workspace:*",

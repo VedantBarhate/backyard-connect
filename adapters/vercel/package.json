@@ -1,0 +1,32 @@
+{
+  "name": "@backyard-connect/vercel",
+  "private": true,
+  "version": "0.0.0",
+  "type": "module",
+  "exports": {
+    "./rooms": {
+      "node": {
+        "types": "./dist/rooms.d.ts",
+        "default": "./dist/rooms.js"
+      }
+    },
+    "./federation": {
+      "node": {
+        "types": "./dist/federation.d.ts",
+        "default": "./dist/federation.js"
+      }
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json"
+  },
+  "dependencies": {
+    "@backyard-connect/core": "workspace:*",
+    "@backyard-connect/rooms": "workspace:*",
+    "@backyard-connect/federation": "workspace:*",
+    "@backyard-connect/redis": "workspace:*"
+  },
+  "devDependencies": {
+    "@types/node": "24.10.1"
+  }
+}

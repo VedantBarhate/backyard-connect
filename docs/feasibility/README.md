@@ -55,3 +55,7 @@ Record deployment region, scrypt timing, ICE candidate types and network conditi
 ## Stage 5 hosted Federation
 
 Pending for Stage 7. Run A and B on independent HTTPS origins with separate configured owner credentials, keys, and Upstash stores. Configure reciprocal exact origins on the browser and server. Verify both users sign in locally, remain on their own sites, and exchange data after browser-direct CORS admission and signaling. Check preflight, credential omission, compatibility and expired/incompatible invites, cross-worker authorization and recovery, and the selected ICE paths across different networks. See the [Federation guide](../federation.md).
+
+## Stage 6 deployment templates
+
+The SDK tarball and Vercel wrappers are exercised locally. During Stage 7, deploy fresh external applications based on the [Rooms and Federation templates](../../templates/README.md), using the packed SDK in each project's build context. Verify route resolution, managed configuration, cold starts, and Redis-backed authorization across workers. For Federation, use two independent deployments and Upstash stores and check preflight, remote admission, and browser signaling. The template installation and local stub checks leave all hosted, external ICE, and separate-network verification pending.

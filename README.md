@@ -19,6 +19,10 @@ pnpm check
 
 `pnpm check` runs lint, the workspace build, type checks, and smoke tests. The workspace build generates the package exports used by the type checks and tests.
 
+## Use the SDK in your app
+
+Run `pnpm pack:sdk` and install the generated tarball in your application repository. Import `backyard-connect/core`, `backyard-connect/rooms`, or `backyard-connect/federation` for the workflow you need. See the [SDK guide](docs/sdk.md) and [Vercel templates](templates/README.md).
+
 ## Try the Core demo
 
 Run `pnpm demo:p2p` and open the printed loopback URL in two browser tabs. Exchange the offer, answer, and ICE signals by copying the JSON between tabs, then send a message or measure a ping. The local server serves the demo assets. Signaling is manual and messages travel through WebRTC.

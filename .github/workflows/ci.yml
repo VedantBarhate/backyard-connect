@@ -25,6 +25,8 @@ jobs:
         run: pnpm test:rooms
       - if: runner.os == 'Linux'
         run: pnpm test:federation
+      - if: runner.os == 'Linux'
+        run: pnpm test:sdk
   redis-contract:
     runs-on: ubuntu-latest
     services:
