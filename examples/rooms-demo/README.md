@@ -24,6 +24,8 @@ The demo remembers a room in the tab's session storage. Its guest bearer stays o
 
 Set `BACKYARD_ROOMS_ORIGIN` to an exact HTTPS origin when overriding the production domain or configuring a preview. Set `BACKYARD_REDIS_NAMESPACE` only when you need an explicit storage namespace. Existing deployments can continue using their `BACKYARD_OWNER_VERIFIER` and `BACKYARD_GUEST_TOKEN_KEY` pair. See the [SDK deployment guide](../../docs/sdk.md#deployment) for configuration precedence and rotation.
 
+Hosted Rooms demo builds use Google's public STUN server at `stun:stun.l.google.com:19302` by default. Set `BACKYARD_ROOMS_STUN_URLS` only when using a different STUN server.
+
 To rerun the hosted browser regression, build the workspace, set `BACKYARD_ROOMS_TEST_ORIGIN` to the exact HTTPS origin, and supply the disposable `BACKYARD_OWNER_PASSPHRASE` locally. Run `pnpm test:rooms`. This creates and closes a real test room.
 
 See the [feasibility runbook](../../docs/feasibility/README.md#stage-4-hosted-rooms) for remaining evidence. The demo has no TURN credential service. A calling application can supply short-lived TURN credentials through the Core peer options. [Vercel monorepo settings](https://vercel.com/docs/monorepos/monorepo-faq) · [Vercel Node Functions](https://vercel.com/docs/functions/runtimes/node-js) · [Upstash integration](https://vercel.com/marketplace/upstash)

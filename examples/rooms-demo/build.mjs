@@ -14,10 +14,12 @@ export function federationPageHeaders({ allowLoopbackHttp = false } = {}) {
   return { ...pageHeaders, 'Content-Security-Policy': pageHeaders['Content-Security-Policy'].replace("connect-src 'self'", targets) };
 }
 
-export async function roomAssets({ federation = false } = {}) {
-  const stun = (process.env.BACKYARD_ROOMS_STUN_URLS ?? '').split(',').map((value) => value.trim()).filter(Boolean);
+export async function roomAssets({ federation = false, hosted = false } = {}) {
+  const setting = federation ? 'BACKYARD_FEDERATION_STUN_URLS' : 'BACKYARD_ROOMS_STUN_URLS';
+  const defaultStun = hosted ? 'stun:stun.l.google.com:19302' : '';
+  const stun = (process.env[setting] ?? defaultStun).split(',').map((value) => value.trim()).filter(Boolean);
   if (stun.length > 8 || stun.some((value) => !/^stuns?:[A-Za-z0-9.:[\]-]+$/.test(value))) {
-    throw new Error('BACKYARD_ROOMS_STUN_URLS accepts public STUN URLs only');
+    throw new Error(setting + ' accepts public STUN URLs only');
   }
   const [index, style, script] = await Promise.all([
     readFile(new URL('index.html', import.meta.url)),
@@ -26,7 +28,7 @@ export async function roomAssets({ federation = false } = {}) {
       entryPoints: [fileURLToPath(new URL(federation ? '../federation-demo/client.mjs' : 'client.mjs', import.meta.url))],
       platform: 'browser', bundle: true, format: 'esm', write: false,
       define: {
-        'globalThis.BACKYARD_ROOMS_STUN_URLS': JSON.stringify(stun),
+        'globalThis.BACKYARD_DEMO_STUN_URLS': JSON.stringify(stun),
       },
     }),
   ]);
@@ -46,5 +48,5 @@ export async function roomAssets({ federation = false } = {}) {
 if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
   const dist = new URL('dist/', import.meta.url);
   await mkdir(dist, { recursive: true });
-  for (const [name, { bytes }] of Object.entries(await roomAssets())) await writeFile(new URL(name, dist), bytes);
+  for (const [name, { bytes }] of Object.entries(await roomAssets({ hosted: true }))) await writeFile(new URL(name, dist), bytes);
 }

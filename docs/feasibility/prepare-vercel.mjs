@@ -59,7 +59,7 @@ async function prepare(name, mode) {
   await copyFile(archive, join(project, 'backyard-connect.tgz'));
   const publicDir = join(project, 'public');
   await mkdir(publicDir, { recursive: true });
-  const assets = await roomAssets({ federation });
+  const assets = await roomAssets({ federation, hosted: true });
   await Promise.all(Object.entries(assets).map(([name, { bytes }]) => writeFile(join(publicDir, name), bytes)));
   const headers = federation ? federationPageHeaders() : pageHeaders;
   const config = JSON.parse(await readFile(join(project, 'vercel.json'), 'utf8'));

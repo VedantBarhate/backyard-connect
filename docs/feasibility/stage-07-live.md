@@ -10,7 +10,7 @@ Use disposable projects, test users, Redis stores, and TURN credentials. Record 
 
 ### Optional CLI fixtures for worker and timing evidence
 
-Run these commands from the checkout. Set `BACKYARD_ROOMS_STUN_URLS` first if you need public STUN in the Rooms test app.
+Run these commands from the checkout. Both hosted demos use the default public STUN server. You can override it using `BACKYARD_ROOMS_STUN_URLS` or `BACKYARD_FEDERATION_STUN_URLS`.
 
 ```powershell
 pnpm install --frozen-lockfile
