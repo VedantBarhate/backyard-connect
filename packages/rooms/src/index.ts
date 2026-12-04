@@ -10,12 +10,10 @@ export class RoomsError extends SignalingError {}
 
 export interface RoomsOptions {
   endpoint?: string;
-  /** Enable application-data fallback through the room host's HTTPS API. */
-  httpsRelay?: boolean;
   peer?: Omit<PeerOptions, 'signaling'>;
 }
 
-export function createRoomsClient({ endpoint = '/api/rooms', peer: peerOptions = {}, httpsRelay = false }: RoomsOptions = {}) {
+export function createRoomsClient({ endpoint = '/api/rooms', peer: peerOptions = {} }: RoomsOptions = {}) {
   const api = new URL(endpoint, globalThis.location.href);
   if (api.origin !== globalThis.location.origin || api.username || api.password || api.search || api.hash) {
     throw new RoomsError('invalid-endpoint', 0);
@@ -34,7 +32,7 @@ export function createRoomsClient({ endpoint = '/api/rooms', peer: peerOptions =
     renewInvitation: (roomId: string) => owner<Invite>({ action: 'renew', roomId }),
     async createRoom(): Promise<{ session: RoomSession; invitation: Invite }> {
       const data = await owner<RoomSnapshot & { invitation: Invite }>({ action: 'create' });
-      return { session: createRoomSession(parseSnapshot(data, undefined, 'owner', RoomsError), owner, peerOptions, RoomsError, httpsRelay), invitation: data.invitation };
+      return { session: createRoomSession(parseSnapshot(data, undefined, 'owner', RoomsError), owner, peerOptions, RoomsError), invitation: data.invitation };
     },
     async joinRoom(code: string): Promise<{ session: RoomSession; access: GuestAccess }> {
       const normalized = code.trim();
@@ -44,7 +42,7 @@ export function createRoomsClient({ endpoint = '/api/rooms', peer: peerOptions =
       try {
         const data = await owner<RoomSnapshot & { token: string }>({ action: 'join', ...pendingJoin });
         pendingJoin = undefined;
-        return { session: createRoomSession(parseSnapshot(data, undefined, 'guest', RoomsError), caller(data.token), peerOptions, RoomsError, httpsRelay), access: { roomId: data.room.roomId, token: data.token } };
+        return { session: createRoomSession(parseSnapshot(data, undefined, 'guest', RoomsError), caller(data.token), peerOptions, RoomsError), access: { roomId: data.room.roomId, token: data.token } };
       } catch (error) {
         if (!retryable(error)) pendingJoin = undefined;
         throw error;
@@ -52,7 +50,7 @@ export function createRoomsClient({ endpoint = '/api/rooms', peer: peerOptions =
         joining = false;
       }
     },
-    resumeOwner: (roomId: string) => resumeRoomSession(roomId, 'owner', owner, peerOptions, RoomsError, httpsRelay),
-    resumeGuest: ({ roomId, token }: GuestAccess) => resumeRoomSession(roomId, 'guest', caller(token), peerOptions, RoomsError, httpsRelay),
+    resumeOwner: (roomId: string) => resumeRoomSession(roomId, 'owner', owner, peerOptions, RoomsError),
+    resumeGuest: ({ roomId, token }: GuestAccess) => resumeRoomSession(roomId, 'guest', caller(token), peerOptions, RoomsError),
   };
 }

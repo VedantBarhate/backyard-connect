@@ -28,7 +28,7 @@ export async function serveFederationPair({
     await Promise.all(hosts.map(async (host, i) => {
       const handlers = createFederationHandlers({
         backend: backends[i], store: stores[i], origin: host.url,
-        appId: federationDemo.appId, appVersion: versions[i], allowLoopbackHttp: true, httpsRelay: true,
+        appId: federationDemo.appId, appVersion: versions[i], allowLoopbackHttp: true,
         rateLimitSubject: host.rateLimitSubject,
       });
       host.install({

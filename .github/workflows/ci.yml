@@ -25,15 +25,12 @@ jobs:
         run: pnpm test:rooms
       - if: runner.os == 'Linux'
         run: pnpm test:federation
-      - name: HTTPS relay browser regression
-        if: runner.os == 'Linux'
-        run: pnpm test:relay
       - if: runner.os == 'Linux'
         run: pnpm test:sdk
       - if: runner.os == 'Linux'
         env:
           BACKYARD_BROWSER_ENGINE: firefox
-        run: pnpm test:browser && pnpm test:rooms && pnpm test:federation && pnpm test:relay
+        run: pnpm test:browser && pnpm test:rooms && pnpm test:federation
   redis-contract:
     runs-on: ubuntu-latest
     services:

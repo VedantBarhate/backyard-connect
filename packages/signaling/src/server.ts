@@ -3,15 +3,11 @@ import type { AtomicStore, Backend } from '@backyard-connect/core/server';
 import { signalMessageSchema } from '@backyard-connect/protocol';
 import { z } from 'zod';
 import { roomMailboxes } from './mailbox.js';
-import { roomRelays } from './relay-store.js';
-import { generationSchema, JsonBodyTooLarge, MAILBOX_LIMIT, readBoundedJson, relayRequestSchema, REQUEST_LIMIT, roomIdSchema } from './wire.js';
+import { generationSchema, JsonBodyTooLarge, MAILBOX_LIMIT, readBoundedJson, REQUEST_LIMIT, roomIdSchema } from './wire.js';
 
 const roomId = { roomId: roomIdSchema };
 export const roomActions = [
-  z.strictObject({
-    action: z.literal('sync'), ...roomId, generation: generationSchema,
-    cursor: z.number().int().min(0).max(MAILBOX_LIMIT), relay: relayRequestSchema.optional(),
-  }),
+  z.strictObject({ action: z.literal('sync'), ...roomId, generation: generationSchema, cursor: z.number().int().min(0).max(MAILBOX_LIMIT) }),
   z.strictObject({ action: z.literal('signal'), ...roomId, generation: generationSchema, message: signalMessageSchema }),
   z.strictObject({ action: z.literal('ready'), ...roomId, generation: generationSchema, ready: z.boolean() }),
   z.strictObject({ action: z.literal('restart'), ...roomId, generation: generationSchema }),
@@ -108,9 +104,8 @@ export function createOwnerSessionHttp(
   };
 }
 
-export function createRoomOperations(backend: Backend, store: AtomicStore, now: () => number, httpsRelay = false) {
+export function createRoomOperations(backend: Backend, store: AtomicStore, now: () => number) {
   const mailboxes = roomMailboxes(store, now);
-  const relays = httpsRelay ? roomRelays(store, now) : undefined;
   const throttle = createHttpRateLimiter(store, now);
   return async (input: z.infer<typeof roomActionSchema>, token: string, guestOrigin?: string): Promise<Response> => {
     const snapshot = await backend.getRoomConnection(input.roomId, token);
@@ -119,19 +114,11 @@ export function createRoomOperations(backend: Backend, store: AtomicStore, now: 
     switch (input.action) {
       case 'sync': {
         await throttle('rooms-sync', subject, 300);
-        const empty = { signals: [], nextCursor: 0, signalingExpired: false };
-        if (!snapshot.room.guestPresent) return json({ ...snapshot, ...empty });
-        const current = input.generation === snapshot.generation;
-        if (relays && current && input.relay) {
-          const relay = await relays.exchange(snapshot, input.relay);
-          if (!relay) throw new HttpFault(409, 'relay-out-of-sync');
-          return json({ ...snapshot, ...empty, relayRequested: true, relay });
-        }
-        const [batch, relayRequested] = await Promise.all([
-          mailboxes.read(snapshot, current ? input.cursor : 0),
-          relays?.requested(snapshot),
-        ]);
-        return json({ ...snapshot, ...batch, ...(relayRequested ? { relayRequested } : {}) });
+        const cursor = input.generation === snapshot.generation ? input.cursor : 0;
+        const batch = snapshot.room.guestPresent
+          ? await mailboxes.read(snapshot, cursor)
+          : { signals: [], nextCursor: 0, signalingExpired: false };
+        return json({ ...snapshot, ...batch });
       }
       case 'signal':
         if (!snapshot.room.guestPresent || input.generation !== snapshot.generation) throw new HttpFault(409, 'stale-generation');

@@ -6,7 +6,7 @@ const root = fileURLToPath(new URL('../../', import.meta.url));
 const destination = join(root, 'dist', 'sdk-package');
 const modules = {
   protocol: ['packages/protocol', { '': 'index' }],
-  core: ['packages/core', { '': 'index', '/frames': 'frames', '/server': 'server' }],
+  core: ['packages/core', { '': 'index', '/server': 'server' }],
   signaling: ['packages/signaling', { '': 'index', '/server': 'server' }],
   rooms: ['packages/rooms', { '': 'index', '/server': 'server' }],
   federation: ['packages/federation', { '': 'index', '/server': 'server' }],

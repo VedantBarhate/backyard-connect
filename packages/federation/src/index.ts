@@ -17,8 +17,6 @@ export interface FederationOptions {
   /** When supplied, invitations must point to one of these origins. */
   trustedOrigins?: readonly string[];
   allowLoopbackHttp?: boolean;
-  /** Enable application-data fallback through the room creator's HTTPS API. */
-  httpsRelay?: boolean;
   peer?: Omit<PeerOptions, 'signaling'>;
 }
 
@@ -29,7 +27,7 @@ export interface FederatedGuestAccess {
   compatibility: ApplicationCompatibility;
 }
 
-export function createFederationClient({ trustedOrigins, allowLoopbackHttp = false, peer = {}, httpsRelay = false }: FederationOptions = {}) {
+export function createFederationClient({ trustedOrigins, allowLoopbackHttp = false, peer = {} }: FederationOptions = {}) {
   const ownOrigin = federationOrigin(globalThis.location.origin, allowLoopbackHttp);
   const trusted = trustedOrigins && new Set(trustedOrigins.map((value) => federationOrigin(value, allowLoopbackHttp)));
   const local = createJsonCaller(new URL('/api/federation', ownOrigin), { ErrorClass: FederationError });
@@ -62,7 +60,7 @@ export function createFederationClient({ trustedOrigins, allowLoopbackHttp = fal
     async createRoom(): Promise<{ session: RoomSession; invitation: Invite }> {
       const data = await local<{ invitation: Invite }>({ action: 'create' });
       const snapshot = parseSnapshot(data, undefined, 'owner', FederationError);
-      return { session: createRoomSession(snapshot, local, peer, FederationError, httpsRelay), invitation: data.invitation };
+      return { session: createRoomSession(snapshot, local, peer, FederationError), invitation: data.invitation };
     },
     async joinRoom(code: string): Promise<{ session: RoomSession; access: FederatedGuestAccess }> {
       if (joining) throw new FederationError('join-in-progress', 409);
@@ -82,7 +80,7 @@ export function createFederationClient({ trustedOrigins, allowLoopbackHttp = fal
         if (!parsed.success) throw new FederationError('invalid-response', 502);
         const access = { origin: invite.origin, roomId: invite.roomId, token: parsed.data, compatibility };
         pendingJoin = undefined;
-        return { session: createRoomSession(snapshot, remote(access.origin, access.token), peer, FederationError, httpsRelay), access };
+        return { session: createRoomSession(snapshot, remote(access.origin, access.token), peer, FederationError), access };
       } catch (error) {
         if (!retryable(error)) pendingJoin = undefined;
         throw error;
@@ -90,7 +88,7 @@ export function createFederationClient({ trustedOrigins, allowLoopbackHttp = fal
         joining = false;
       }
     },
-    resumeOwner: (roomId: string) => resumeRoomSession(roomId, 'owner', local, peer, FederationError, httpsRelay),
+    resumeOwner: (roomId: string) => resumeRoomSession(roomId, 'owner', local, peer, FederationError),
     async resumeGuest({ origin, roomId, token, compatibility }: FederatedGuestAccess): Promise<RoomSession> {
       const parsed = applicationCompatibilitySchema.safeParse(compatibility);
       if (!roomIdSchema.safeParse(roomId).success || !guestTokenSchema.safeParse(token).success || !parsed.success) {
@@ -98,7 +96,7 @@ export function createFederationClient({ trustedOrigins, allowLoopbackHttp = fal
       }
       const request = remote(federationOrigin(origin, allowLoopbackHttp), token);
       if (!compatibleApplication(parsed.data, await authorize())) throw new FederationError('incompatible', 409);
-      return resumeRoomSession(roomId, 'guest', request, peer, FederationError, httpsRelay);
+      return resumeRoomSession(roomId, 'guest', request, peer, FederationError);
     },
   };
 }

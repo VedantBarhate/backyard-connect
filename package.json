@@ -21,7 +21,6 @@
     "rooms:secrets": "node examples/rooms-demo/secrets.mjs",
     "demo:federation": "pnpm build && node examples/federation-demo/serve.mjs",
     "test:federation": "node tests/federation-browser.mjs",
-    "test:relay": "node tests/relay-browser.mjs",
     "pack:sdk": "pnpm build && npm pack ./dist/sdk-package --pack-destination ./dist",
     "test:sdk": "npm pack ./dist/sdk-package --pack-destination ./dist --silent && node tests/sdk-consumers.mjs"
   },

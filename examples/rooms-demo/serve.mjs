@@ -14,7 +14,7 @@ export async function serveRoomsDemo({ passphrase, port = 0, policy, store, now 
   let host;
   try {
     host = await openDemoHost(port);
-    const handler = createRoomsHandler({ backend, store: storage, origin: host.url, now, httpsRelay: true, rateLimitSubject: host.rateLimitSubject });
+    const handler = createRoomsHandler({ backend, store: storage, origin: host.url, now, rateLimitSubject: host.rateLimitSubject });
     host.install({ assets, routes: new Map([['/api/rooms', handler]]) });
   } catch (error) {
     try { await host?.close(); } finally { memory?.dispose(); }

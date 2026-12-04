@@ -18,9 +18,6 @@ export function mountRoomDemo(api, { federation = false } = {}) {
     'not-found': 'This room has ended.',
     'room-expired': 'This room has expired.',
     'signaling-window-expired': 'Connection setup expired. Select Reconnect to try again.',
-    'relay-peer-unavailable': 'The other browser did not join the relay. Select Reconnect to try again.',
-    'relay-unavailable': 'The HTTPS relay is unavailable. Select Reconnect to try again.',
-    'relay-queue-expired': 'The relay could not deliver queued messages. Select Reconnect to try again.',
   };
   const notice = (message) => { byId('notice').textContent = message; };
 
@@ -31,7 +28,6 @@ export function mountRoomDemo(api, { federation = false } = {}) {
     if (!session) return;
     const room = session.room;
     byId('state').textContent = session.state;
-    byId('transport').textContent = session.transport === 'https-relay' ? 'HTTPS relay' : session.transport === 'webrtc' ? 'WebRTC' : '';
     byId('guests').textContent = room.guestPresent ? 'Guest joined' : 'Waiting for a guest';
     byId('readiness').textContent = room.allReady ? 'Both ready' : 'Waiting for readiness';
     const ready = session.seat === 'owner' ? room.ownerReady : room.guestReady;

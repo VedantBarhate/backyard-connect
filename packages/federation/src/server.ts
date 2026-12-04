@@ -26,7 +26,6 @@ const joinSchema = z.strictObject({
 export interface FederationHandlerOptions {
   backend: Backend;
   store: AtomicStore;
-  httpsRelay?: boolean;
   origin: string;
   /** When supplied, restrict admission and guest requests to these origins. */
   allowedRemoteOrigins?: readonly string[];
@@ -39,7 +38,7 @@ export interface FederationHandlerOptions {
 
 export function createFederationHandlers({
   backend, store, origin: inputOrigin, allowedRemoteOrigins, appId, appVersion,
-  rateLimitSubject, allowLoopbackHttp = false, now = Date.now, httpsRelay = false,
+  rateLimitSubject, allowLoopbackHttp = false, now = Date.now,
 }: FederationHandlerOptions) {
   const origin = federationOrigin(inputOrigin, allowLoopbackHttp);
   const allowed = allowedRemoteOrigins && new Set(allowedRemoteOrigins.map((value) => federationOrigin(value, allowLoopbackHttp)));
@@ -48,7 +47,7 @@ export function createFederationHandlers({
   const secure = url.protocol === 'https:';
   const owner = createOwnerSessionHttp(backend,
     secure ? '__Host-backyard-federation-owner' : 'backyard-federation-owner-' + (url.port || '80'), secure, now);
-  const operations = createRoomOperations(backend, store, now, httpsRelay);
+  const operations = createRoomOperations(backend, store, now);
   const throttle = createHttpRateLimiter(store, now);
 
   function invitation(roomId: string, data: { token: string; expiresAtMs: number }) {
