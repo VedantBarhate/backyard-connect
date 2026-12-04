@@ -45,6 +45,12 @@ async function prepare(name, mode) {
   const project = join(root, 'dist/stage-07', name);
   await mkdir(project, { recursive: true });
   await cp(join(root, 'templates', mode + '-vercel'), project, { recursive: true });
+  // Match the Git-import demos when testing the packaged handlers.
+  const handlerPath = join(project, federation ? 'federation-handler.mjs' : 'api/rooms.mjs');
+  const handler = await readFile(handlerPath, 'utf8');
+  const args = federation ? '{ ...federationConfig, ...process.env }' : 'process.env';
+  assert.ok(handler.includes('(' + args + ')'), 'Expected the template adapter call');
+  await writeFile(handlerPath, handler.replace('(' + args + ')', '(' + args + ', { httpsRelay: true })'));
   if (federation) {
     const settings = {
       BACKYARD_APPLICATION_ID: federationDemo.appId,

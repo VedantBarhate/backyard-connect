@@ -18,6 +18,7 @@ const action = z.discriminatedUnion('action', [
 export interface RoomsHandlerOptions {
   backend: Backend;
   store: AtomicStore;
+  httpsRelay?: boolean;
   /** Exact HTTPS public origin, or an HTTP loopback origin for development. */
   origin: string;
   /** Supplied by the hosting adapter from trusted connection metadata. */
@@ -26,7 +27,7 @@ export interface RoomsHandlerOptions {
 }
 
 /** One same-instance JSON endpoint. Hosting and credential storage stay in the caller. */
-export function createRoomsHandler({ backend, store, origin, rateLimitSubject, now = Date.now }: RoomsHandlerOptions) {
+export function createRoomsHandler({ backend, store, origin, rateLimitSubject, now = Date.now, httpsRelay = false }: RoomsHandlerOptions) {
   const url = new URL(origin);
   const loopback = ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname);
   if (url.origin !== origin || (url.protocol !== 'https:' && !(url.protocol === 'http:' && loopback))) {
@@ -34,7 +35,7 @@ export function createRoomsHandler({ backend, store, origin, rateLimitSubject, n
   }
   const secure = url.protocol === 'https:';
   const owner = createOwnerSessionHttp(backend, secure ? '__Host-backyard-owner' : 'backyard-owner-local', secure, now);
-  const operations = createRoomOperations(backend, store, now);
+  const operations = createRoomOperations(backend, store, now, httpsRelay);
   const throttle = createHttpRateLimiter(store, now);
 
   return async function handleRooms(request: Request): Promise<Response> {

@@ -48,7 +48,14 @@ To run the original Stage 1 hosted provider fixture as well, use the [two-origin
 2. For forced relay, set `BACKYARD_ICE_POLICY=relay` and provide a disposable TURN URI and credentials in `BACKYARD_ICE_SERVERS`. Run `pnpm probe:browser`. Verify that the sample is delivered and the selected pair is `relay / relay`. Repeat using TCP or a TLS TURN URI if supported by your provider and relevant to the network. See the [ICE configuration example](README.md#local-browser-and-ice).
 3. Record which tests used relay and which actually ran across devices and networks. A one-machine TURN check verifies the configured relay path. Cross-network application behavior is covered by the device runs above. Remove the ICE variables and revoke temporary TURN credentials when finished.
 
-## 4. Capture usage and shut down
+## 4. Verify the HTTPS application fallback
+
+1. Redeploy the updated Rooms demo and both updated Federation demos using their existing production settings and Upstash links. Start a new room in the production domain. Use Wi-Fi on one device and mobile data or another network on the other. Keep both pages in the foreground.
+2. Start with Rooms. Join the invitation and wait for the connection to settle. Record the transport shown beside Connection. `HTTPS relay` verifies use of the fallback when payloads also arrive. `WebRTC` verifies the direct workflow for this network pair and leaves the fallback check open.
+3. If HTTPS relay is selected, send text and sample bytes both ways, ping, mark both seats ready, reload the guest, and send again. Record the approximate setup time, ping and the transport after reload. Repeat with Federation and note which deployment created the room. Capture counts and timings only. Relay request bodies contain application data.
+4. If you only see WebRTC, repeat on the network pair that previously failed. A forced browser test can exercise the relay locally with `pnpm test:relay` after `pnpm build`. Record forced local results separately from the live network pair and the external TURN probe.
+
+## 5. Capture usage and shut down
 
 1. For each hosted workflow, record the setup duration, action counts and response sizes from the Network panel. Read Redis command counts and function timings from the two provider dashboards for the matching window. Repeat after the app is idle and after deployment if checking cold-start behavior. Record whether a measurement was cold, warm or inconclusive.
 2. With the same disposable Upstash credentials from step 2, optionally run `node tests/stage-07-mailbox.mjs` locally for repeatable REST command and payload accounting. This pairs a loopback application with hosted storage. Hosted Function latency comes from the deployed checks.

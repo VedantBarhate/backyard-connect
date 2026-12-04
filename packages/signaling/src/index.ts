@@ -4,6 +4,7 @@ import type {
   SessionError, SignalingTransport, Unsubscribe,
 } from '@backyard-connect/core';
 import type { SignalMessage } from '@backyard-connect/protocol';
+import { BrowserRelay } from './relay-client.js';
 import { readBoundedJson, roomSnapshotSchema, syncReplySchema } from './wire.js';
 import type { RoomSnapshot, RoomView } from './wire.js';
 
@@ -19,6 +20,7 @@ export class SignalingError extends Error {
 export interface RoomSession extends ConnectedSession {
   readonly room: RoomView;
   readonly seat: 'owner' | 'guest';
+  readonly transport?: 'webrtc' | 'https-relay' | undefined;
   onRoomChange(listener: (room: RoomView) => void): Unsubscribe;
   setReady(ready: boolean): Promise<void>;
   reconnect(): Promise<void>;
@@ -103,24 +105,26 @@ export function parseSnapshot(input: unknown, roomId: string | undefined, seat: 
 
 export function createRoomSession(
   snapshot: RoomSnapshot, request: SessionRequest, peer: Omit<PeerOptions, 'signaling'>, ErrorClass = SignalingError,
+  httpsRelay = false,
 ): RoomSession {
-  return new BrowserRoom(snapshot, request, peer, ErrorClass);
+  return new BrowserRoom(snapshot, request, peer, ErrorClass, httpsRelay && peer.iceTransportPolicy !== 'relay');
 }
 
 export async function resumeRoomSession(
   roomId: string, seat: RoomSnapshot['seat'], request: SessionRequest,
-  peer: Omit<PeerOptions, 'signaling'>, ErrorClass = SignalingError,
+  peer: Omit<PeerOptions, 'signaling'>, ErrorClass = SignalingError, httpsRelay = false,
 ): Promise<RoomSession> {
   const current = parseSnapshot(await request({ action: 'sync', roomId, generation: 0, cursor: 0 }), roomId, seat, ErrorClass);
   const snapshot = current.room.guestPresent
     ? parseSnapshot(await request({ action: 'restart', roomId, generation: current.generation }), roomId, seat, ErrorClass)
     : current;
-  return createRoomSession(snapshot, request, peer, ErrorClass);
+  return createRoomSession(snapshot, request, peer, ErrorClass, httpsRelay);
 }
 
 class BrowserRoom implements RoomSession {
   private snapshot: RoomSnapshot;
   private peer: PeerSession | undefined;
+  private relay: BrowserRelay | undefined;
   private stateValue: ConnectionState = 'connecting';
   private wire: AbortController | undefined;
   private receive: ((message: SignalMessage) => void) | undefined;
@@ -140,6 +144,7 @@ class BrowserRoom implements RoomSession {
     private readonly request: SessionRequest,
     private readonly options: Omit<PeerOptions, 'signaling'>,
     private readonly ErrorClass: ErrorType,
+    private readonly httpsRelay: boolean,
   ) {
     this.snapshot = snapshot;
     this.apply(snapshot);
@@ -149,8 +154,12 @@ class BrowserRoom implements RoomSession {
   get room() { return { ...this.snapshot.room }; }
   get seat() { return this.snapshot.seat; }
   get state() { return this.stateValue; }
-  get maxPayloadBytes() { return this.peer?.maxPayloadBytes ?? (this.options.maxPayloadBytes ?? 16 * 1024); }
-  get deliveryModes(): ReadonlySet<Delivery> { return this.peer?.deliveryModes ?? new Set<Delivery>(); }
+  get transport() { return this.relay ? 'https-relay' as const : this.peer ? 'webrtc' as const : undefined; }
+  get maxPayloadBytes() { return this.relay?.maxPayloadBytes ?? this.peer?.maxPayloadBytes ?? (this.options.maxPayloadBytes ?? 16 * 1024); }
+  get deliveryModes(): ReadonlySet<Delivery> {
+    if (this.relay && this.state === 'connected') return new Set<Delivery>(['reliable']);
+    return this.peer?.deliveryModes ?? new Set<Delivery>();
+  }
 
   onRoomChange(listener: Listener<[RoomView]>) { return this.subscribe(this.roomListeners, listener); }
   onStateChange(listener: Listener<[ConnectionState]>) { return this.subscribe(this.stateListeners, listener); }
@@ -158,9 +167,10 @@ class BrowserRoom implements RoomSession {
   onError(listener: Listener<[SessionError]>) { return this.subscribe(this.errorListeners, listener); }
 
   send(payload: Payload, delivery?: Delivery): SendResult {
-    return this.peer?.send(payload, delivery) ?? { ok: false, reason: 'not-connected' };
+    return this.relay?.send(payload, delivery) ?? this.peer?.send(payload, delivery) ?? { ok: false, reason: 'not-connected' };
   }
   async ping(timeoutMs?: number): Promise<number> {
+    if (this.relay) return this.relay.ping(timeoutMs);
     if (!this.peer) throw new this.ErrorClass('not-connected', 409);
     return this.peer.ping(timeoutMs);
   }
@@ -182,7 +192,7 @@ class BrowserRoom implements RoomSession {
     if (this.life.signal.aborted) return;
     this.life.abort();
     clearTimeout(this.timer);
-    this.stopPeer();
+    this.stopTransport();
     this.transition('closed');
     this.roomListeners.clear();
     this.stateListeners.clear();
@@ -219,11 +229,29 @@ class BrowserRoom implements RoomSession {
     current?.disconnect();
   }
 
-  private apply(snapshot: RoomSnapshot, signalingExpired = false): boolean {
+  private stopTransport() {
+    this.relay?.stop();
+    this.relay = undefined;
+    this.stopPeer();
+  }
+
+  private startRelay() {
+    if (this.relay || this.life.signal.aborted || !this.snapshot.room.guestPresent) return;
+    this.stopPeer();
+    this.relay = new BrowserRelay(
+      this.options.maxPayloadBytes,
+      this.options.maxBufferedBytes,
+      (payload) => report(this.messageListeners, payload, 'reliable'),
+      (error) => report(this.errorListeners, error),
+    );
+    this.transition('connecting');
+  }
+
+  private apply(snapshot: RoomSnapshot, signalingExpired = false, relayRequested = false): boolean {
     if (this.life.signal.aborted || snapshot.generation < this.snapshot.generation) return false;
     const previous = this.snapshot;
     if (snapshot.generation !== previous.generation || !snapshot.room.guestPresent) {
-      this.stopPeer();
+      this.stopTransport();
       this.cursor = 0;
     }
     this.snapshot = snapshot;
@@ -231,6 +259,8 @@ class BrowserRoom implements RoomSession {
     if (this.life.signal.aborted) return false;
     if (!snapshot.room.guestPresent) {
       this.transition('connecting');
+    } else if (this.httpsRelay && (relayRequested || this.relay)) {
+      this.startRelay();
     } else if (signalingExpired && !this.established) {
       if (this.expiredGeneration !== snapshot.generation) {
         this.expiredGeneration = snapshot.generation;
@@ -256,10 +286,14 @@ class BrowserRoom implements RoomSession {
       send: (message) => this.publish(generation, message, signal),
     };
     try {
-      const peer = createPeer({ ...this.options, signaling });
+      const peer = createPeer({ ...(this.httpsRelay ? { setupTimeoutMs: 20_000 } : {}), ...this.options, signaling });
       this.peer = peer;
       peer.onMessage((payload, delivery) => { if (!signal.aborted) report(this.messageListeners, payload, delivery); });
-      peer.onError((error) => { if (!signal.aborted) report(this.errorListeners, error); });
+      peer.onError((error) => {
+        if (signal.aborted) return;
+        if (this.httpsRelay && error.code === 'transport' && peer.state === 'failed') this.startRelay();
+        else report(this.errorListeners, error);
+      });
       peer.onStateChange((state) => {
         if (signal.aborted) return;
         if (state === 'connected') this.established = true;
@@ -299,28 +333,41 @@ class BrowserRoom implements RoomSession {
       this.disconnect();
       return;
     }
+    const relay = this.relay;
+    const outgoing = relay?.request();
     try {
       const raw = await this.request<unknown>({
         action: 'sync', roomId: this.room.roomId, generation: this.snapshot.generation, cursor: this.cursor,
+        ...(outgoing ? { relay: outgoing } : {}),
       }, this.life.signal);
       const parsed = syncReplySchema.safeParse(raw);
       if (!parsed.success || parsed.data.room.roomId !== this.room.roomId || parsed.data.seat !== this.seat) {
         throw new this.ErrorClass('invalid-response', 502);
       }
       const reply = parsed.data;
-      if (this.apply(reply, reply.signalingExpired)) {
+      if (this.apply(reply, reply.signalingExpired, reply.relayRequested)) {
         this.cursor = reply.nextCursor;
         for (const signal of reply.signals) this.receive?.(signal);
+        if (outgoing && relay === this.relay) relay?.updateFromReply(reply.relay, (state) => this.transition(state));
       }
       this.failureDelay = 250;
-      const negotiating = this.peer && this.state === 'connecting';
-      this.schedule(reply.signals.length >= 16 ? 50 : negotiating ? 250 : this.room.guestPresent ? 2000 : 1000);
+      if (this.relay?.active) {
+        const exchanged = (outgoing?.frames.length ?? 0) > 0 || (reply.relay?.status === 'active' && reply.relay.frames.length > 0);
+        this.schedule(this.relay.busy || exchanged ? 500 : 1000);
+      } else {
+        const negotiating = this.peer && this.state === 'connecting';
+        this.schedule(reply.signals.length >= 16 ? 50 : negotiating ? 250 : this.room.guestPresent ? 2000 : 1000);
+      }
     } catch (error) {
       if (this.life.signal.aborted) return;
-      if (!retryable(error)) {
+      if (outgoing && relay === this.relay && error instanceof SignalingError && [400, 409].includes(error.status)) {
+        relay?.updateFromReply(undefined, (state) => this.transition(state));
+        this.schedule(2000);
+      } else if (!retryable(error)) {
         report(this.errorListeners, { code: 'signaling', message: error instanceof SignalingError ? error.code : 'Rooms request failed' });
         this.disconnect();
       } else {
+        if (outgoing && relay === this.relay && relay?.interrupt()) this.transition('disconnected');
         this.schedule(error.retryAfterMs ?? this.failureDelay);
         this.failureDelay = Math.min(8000, this.failureDelay * 2);
       }

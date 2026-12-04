@@ -82,6 +82,14 @@ Mount the local handler at `/api/federation` and the peer handler at `/api/feder
 
 Rooms and Federation return a `RoomSession` with readiness, room updates, reconnect, leave, and ping. Handle rejected operations using the model's error class and its `code`, `status`, and optional `retryAfterMs`. Core `PeerError` and session error events expose a code and message. Node backend failures expose `BackendError.code`. Application-defined events and readiness policy are owned by the application. For ICE configuration, Core accepts `iceServers` and `iceTransportPolicy` directly. Rooms and Federation take them in their `peer` options.
 
+### HTTPS fallback for Rooms and Federation
+
+The hosted demos enable the HTTPS fallback automatically. In a custom app, set `httpsRelay: true` on the browser client and the creator's Node handler. With the Vercel adapter, pass `{ httpsRelay: true }` as its second argument. Enable it on both participants' browser builds for Federation. No additional environment variable or provider is needed. Apps that require application payloads to travel exclusively over WebRTC can leave this option disabled. An explicit `peer.iceTransportPolicy: 'relay'` keeps the connection on WebRTC for TURN-only runs.
+
+WebRTC is attempted first. A fatal WebRTC transport error activates the HTTPS fallback for the current room generation. With fallback enabled, the default WebRTC setup timeout is 20 seconds after negotiation starts. A custom `peer.setupTimeoutMs` takes precedence. A reload or explicit reconnect opens a new generation and tries WebRTC again. Check `session.transport` and `session.deliveryModes` after a state change. HTTPS supports ordered reliable delivery and ping, with up to 16 KiB per message, subject to the app's configured payload limit. The queue applies backpressure. Unacknowledged data can time out and require reconnecting. Resending application messages across a new generation is the app's responsibility.
+
+In relay mode, HTTPS protects traffic in transit. The room creator's server and datastore can read relay payloads, including text, JSON, and binary. Acknowledged frames are removed from the queue. Undelivered data is ineligible for delivery after 30 seconds and is cleared when relay polling detects expiry. If both browsers stop polling, residual data can remain until the room's original Redis expiry. Budget for an idle sync roughly every second per seat and up to twice that rate when active, plus Redis calls. Measure latency and usage for the application's workload.
+
 ## Deployment
 
 The Node handlers take standard `Request` objects and return `Response` objects. Supply the Core backend and its store to your handler, and derive the rate-limit subject from trusted hosting metadata. See the [Node backend guide](backend.md) for storage and credential APIs.

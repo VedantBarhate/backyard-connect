@@ -6,4 +6,4 @@ export const handlers = createVercelFederationHandlers({
   BACKYARD_APPLICATION_ID: federationDemo.appId,
   BACKYARD_APPLICATION_VERSION: federationDemo.appVersion,
   ...process.env,
-});
+}, { httpsRelay: true });

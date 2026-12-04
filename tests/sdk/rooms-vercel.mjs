@@ -30,8 +30,8 @@ function post(handler, body, { requestingOrigin = origin, headers = {} } = {}) {
 }
 
 try {
-  const workerOne = createVercelRoomsHandler(env);
-  const workerTwo = createVercelRoomsHandler({ ...env });
+  const workerOne = createVercelRoomsHandler(env, { httpsRelay: true });
+  const workerTwo = createVercelRoomsHandler({ ...env }, { httpsRelay: true });
   const fromOtherOrigin = await post(workerOne, { action: 'create' }, {
     requestingOrigin: 'https://other.example.com', headers: { 'x-forwarded-host': 'other.example.com' },
   });
@@ -52,7 +52,15 @@ try {
   assert.equal(firstJoin.status, 201);
   const retry = await post(workerTwo, join);
   assert.equal(retry.status, 200);
-  assert.equal((await retry.json()).token, (await firstJoin.json()).token);
+  const admitted = await firstJoin.json();
+  assert.equal((await retry.json()).token, admitted.token);
+
+  const sync = { action: 'sync', roomId: admitted.room.roomId, generation: admitted.generation, cursor: 0 };
+  const sent = await post(workerOne, { ...sync, relay: { cursor: 0, firstSequence: 1, frames: ['AWg='] } },
+    { headers: { authorization: 'Bearer ' + admitted.token } });
+  assert.equal((await sent.json()).relay.accepted, 1);
+  const received = await post(workerTwo, { ...sync, relay: { cursor: 0, firstSequence: 1, frames: [] } }, { headers: { cookie } });
+  assert.deepEqual((await received.json()).relay.frames, ['AWg=']);
 
   const changedPassphrase = createVercelRoomsHandler({ ...env, BACKYARD_OWNER_PASSPHRASE: 'a new Rooms passphrase' });
   assert.equal((await post(changedPassphrase, { action: 'create' }, { headers: { cookie } })).status, 401);

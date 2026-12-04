@@ -88,7 +88,7 @@ beforeAll(async () => {
   };
   const baseA = { ...options, backend: backendA, store: storeA, origin: originA };
   const allowedRemoteOrigins = [originB, partner];
-  a = createFederationHandlers({ ...baseA, allowedRemoteOrigins });
+  a = createFederationHandlers({ ...baseA, allowedRemoteOrigins, httpsRelay: true });
   upgradedA = createFederationHandlers({ ...baseA, allowedRemoteOrigins, appVersion: '2.0.0' });
   inviteOnlyA = createFederationHandlers(baseA);
   b = createFederationHandlers({ ...options, backend: backendB, store: storeB, origin: originB, allowedRemoteOrigins: [originA] });
@@ -114,6 +114,49 @@ function joinBody(invite: Awaited<ReturnType<typeof createInvite>>, proof = newP
 }
 
 describe('Federation HTTP boundary', () => {
+  it('authorizes relay traffic, deduplicates retries, bounds pending data, and isolates generations', async () => {
+    const invite = await createInvite();
+    const { roomId } = invite;
+    const { generation, token } = await (await remoteA(joinBody(invite))).json();
+    const headers = { Authorization: 'Bearer ' + token };
+    const sync = { action: 'sync', roomId, generation, cursor: 0 };
+    const batch = ['AWE=', 'AWI=', 'AWM=', 'AWQ='];
+    const initial = { ...sync, relay: { firstSequence: 1, cursor: 0, frames: batch } };
+    expect((await remoteA(initial)).status).toBe(401);
+    expect((await remoteA(initial, headers, partner)).status).toBe(401);
+    expect((await remoteA({ ...initial, relay: { ...initial.relay, frames: [...batch, 'AWE='] } }, headers)).status).toBe(400);
+    const oversized = Buffer.alloc(16 * 1024 + 2).toString('base64');
+    expect((await remoteA({ ...initial, relay: { ...initial.relay, frames: [oversized] } }, headers)).status).toBe(400);
+    expect((await remoteA({ ...initial, relay: { ...initial.relay, firstSequence: 2 } }, headers)).status).toBe(409);
+    expect((await remoteA(initial, headers, originB, inviteOnlyA)).status).toBe(200);
+    expect(await (await localA(sync)).json()).not.toHaveProperty('relayRequested');
+
+    for (const firstSequence of [1, 1, 5, 9]) {
+      const response = await remoteA({ ...initial, relay: { ...initial.relay, firstSequence } }, headers);
+      expect(response.status).toBe(200);
+      expect((await response.json()).relay.accepted).toBe(firstSequence === 1 ? 4 : 8);
+    }
+    expect(await (await localA(sync)).json()).toMatchObject({ relayRequested: true });
+    const ownerPoll = (cursor: number) => localA({ ...sync, relay: { cursor, firstSequence: 1, frames: [] } });
+    expect((await ownerPoll(9)).status).toBe(409);
+    expect((await (await ownerPoll(0)).json()).relay).toMatchObject({ peerReady: true, firstSequence: 1, frames: batch });
+    expect((await (await ownerPoll(4)).json()).relay).toMatchObject({ firstSequence: 5, frames: batch });
+
+    const restarted = await (await localA({ action: 'restart', roomId, generation })).json();
+    expect(restarted.generation).toBe(generation + 1);
+    const stale = await (await remoteA(initial, headers)).json();
+    expect(stale.generation).toBe(restarted.generation);
+    expect(stale).not.toHaveProperty('relay');
+    const current = { ...initial, generation: restarted.generation };
+    expect((await (await remoteA(current, headers)).json()).relay.accepted).toBe(4);
+
+    now += 30_001;
+    const expired = await (await localA({ ...current, relay: { cursor: 0, firstSequence: 1, frames: [] } })).json();
+    expect(expired.relay).toEqual({ status: 'expired' });
+    expect((await remoteA({ action: 'leave', roomId }, headers)).status).toBe(200);
+    expect((await remoteA(current, headers)).status).toBe(401);
+  });
+
   it('keeps owner authorization local and limits preflight and actual remote calls to configured origins', async () => {
     expect((await localA({ action: 'authorize' }, cookieB)).status).toBe(401);
     expect((await b.local(jsonRequest(originB, originB, { action: 'authorize' }, { Cookie: cookieB }))).status).toBe(200);
