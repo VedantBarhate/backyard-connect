@@ -18,10 +18,22 @@ const turnKeyId = 'a'.repeat(32);
 const turnKeySecret = 'fixture-secret-on-room-host';
 const turnUrls = ['turn:turn.cloudflare.com:3478?transport=udp', 'turns:turn.cloudflare.com:443?transport=tcp'];
 const turnGrant = { iceServers: [{ urls: turnUrls, username: 'fixture-temporary-user', credential: 'fixture-temporary-password' }] };
+const turnixToken = 'fixture-turnix-rooms-token';
+const turnixGrant = { iceServers: [{
+  urls: ['turn:us-west.turnix.io:3478?transport=udp', 'turns:us-west.turnix.io:443?transport=tcp'],
+  username: 'fixture-turnix-username', credential: 'fixture-turnix-credential',
+}] };
+let turnixRequests = 0;
 let turnRequests = 0;
 let turnOnline = true;
 const fetch = globalThis.fetch;
 globalThis.fetch = async (url, options) => {
+  if (String(url) === 'https://turnix.io/api/v1/credentials/ice') {
+    turnixRequests++;
+    assert.equal(options.headers.Authorization, 'Bearer ' + turnixToken);
+    assert.deepEqual(JSON.parse(options.body), { ttl: 1800 });
+    return globalThis.Response.json(turnixGrant);
+  }
   if (String(url).startsWith('https://rtc.live.cloudflare.com/')) {
     turnRequests++;
     assert.equal(String(url), 'https://rtc.live.cloudflare.com/v1/turn/keys/' + turnKeyId + '/credentials/generate-ice-servers');
@@ -91,6 +103,17 @@ try {
   assert.equal(unavailable.status, 503);
   assert.deepEqual(await unavailable.json(), { error: 'turn-unavailable' });
   assert.equal(turnRequests, 2);
+
+  const turnix = createVercelRoomsHandler({ ...env, TURNIX_API_TOKEN: turnixToken });
+  assert.equal((await post(turnix, turn)).status, 401);
+  const turnixSync = await post(turnix, sync, { headers: guestHeaders });
+  assert.equal((await turnixSync.json()).turnAvailable, true);
+  assert.equal(turnixRequests, 0);
+  const turnixIssued = await post(turnix, turn, { headers: guestHeaders });
+  assert.equal(turnixIssued.status, 200);
+  assert.equal(turnixIssued.headers.get('cache-control'), 'no-store');
+  assert.deepEqual(await turnixIssued.json(), turnixGrant);
+  assert.equal(turnixRequests, 1);
 
   const changedPassphrase = createVercelRoomsHandler({ ...env, BACKYARD_OWNER_PASSPHRASE: 'a new Rooms passphrase' });
   assert.equal((await post(changedPassphrase, { action: 'create' }, { headers: { cookie } })).status, 401);

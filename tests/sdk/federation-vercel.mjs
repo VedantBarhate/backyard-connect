@@ -15,6 +15,7 @@ function project(name) {
       BACKYARD_OWNER_PASSPHRASE: 'fixture owner passphrase for ' + name,
       BACKYARD_APPLICATION_ID: 'federation-sdk-fixture',
       BACKYARD_APPLICATION_VERSION: '1.0.0',
+      TURNIX_API_TOKEN: 'fixture-turnix-' + name,
     },
     origin: 'https://' + name + '.example.com',
     redis: new Map(),
@@ -23,8 +24,19 @@ function project(name) {
 
 const a = project('federation-a');
 const b = project('federation-b');
+const turnixGrant = { iceServers: [{
+  urls: ['turn:us-west.turnix.io:3478?transport=udp', 'turns:us-west.turnix.io:443?transport=tcp'],
+  username: 'fixture-turnix-username', credential: 'fixture-turnix-credential',
+}] };
+let turnixRequests = 0;
 const actualFetch = globalThis.fetch;
 globalThis.fetch = async (url, options) => {
+  if (String(url) === 'https://turnix.io/api/v1/credentials/ice') {
+    turnixRequests++;
+    assert.equal(options.headers.Authorization, 'Bearer ' + a.env.TURNIX_API_TOKEN);
+    assert.deepEqual(JSON.parse(options.body), { ttl: 1800 });
+    return globalThis.Response.json(turnixGrant);
+  }
   const project = [a, b].find(({ env }) => String(url) === env.KV_REST_API_URL + '/');
   assert.ok(project, 'Unknown Redis resource');
   assert.equal(options.headers.Authorization, 'Bearer ' + project.env.KV_REST_API_TOKEN);
@@ -82,7 +94,20 @@ try {
   assert.equal(admitted.status, 201);
   const retry = await post(ownerWorker.remote, a.origin, b.origin, join);
   assert.equal(retry.status, 200);
-  assert.equal((await retry.json()).token, (await admitted.json()).token);
+  const access = await admitted.json();
+  assert.equal((await retry.json()).token, access.token);
+  assert.equal(access.turnAvailable, true);
+
+  const turn = { action: 'turn', roomId, generation: access.generation };
+  const guest = { authorization: 'Bearer ' + access.token };
+  assert.equal((await post(ownerWorker.remote, a.origin, 'https://unlisted.example.com', turn, guest)).status, 401);
+  assert.equal(turnixRequests, 0);
+  const grant = await post(ownerWorker.remote, a.origin, b.origin, turn, guest);
+  assert.equal(grant.status, 200);
+  assert.equal(grant.headers.get('access-control-allow-origin'), b.origin);
+  assert.equal(grant.headers.get('cache-control'), 'no-store');
+  assert.deepEqual(await grant.json(), turnixGrant);
+  assert.equal(turnixRequests, 1);
   assert.equal((await post(ownerWorker.remote, a.origin, 'https://unlisted.example.com', join)).status, 404);
   assert.ok([...a.redis.keys()].some((key) => key.endsWith(':room:' + roomId)));
   assert.ok([...b.redis.keys()].every((key) => !key.endsWith(':room:' + roomId)));

@@ -53,12 +53,19 @@ export const syncReplySchema = roomSnapshotSchema.extend({
   signalingExpired: z.boolean(),
 });
 
-// Use only the two managed endpoints advertised to the browser. Custom ICE remains a peer option.
+// Managed grants contain a UDP/TLS pair. Custom ICE remains a peer option.
 export const MANAGED_TURN_UDP = 'turn:turn.cloudflare.com:3478?transport=udp';
 export const MANAGED_TURN_TLS = 'turns:turn.cloudflare.com:443?transport=tcp';
+export function turnixTlsUrl(udp: string): string | undefined {
+  const match = /^turn:([a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.turnix\.io):3478\?transport=udp$/.exec(udp);
+  if (match) return 'turns:' + match[1] + ':443?transport=tcp';
+}
+
+const cloudflareUrls = z.tuple([z.literal(MANAGED_TURN_UDP), z.literal(MANAGED_TURN_TLS)]);
+const turnixUrls = z.tuple([z.string(), z.string()]).refine(([udp, tls]) => turnixTlsUrl(udp) === tls);
 export const managedTurnSchema = z.object({
   iceServers: z.tuple([z.object({
-    urls: z.tuple([z.literal(MANAGED_TURN_UDP), z.literal(MANAGED_TURN_TLS)]),
+    urls: z.union([cloudflareUrls, turnixUrls]),
     username: z.string().min(1).max(512),
     credential: z.string().min(1).max(512),
   })]),

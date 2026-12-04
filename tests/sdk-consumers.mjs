@@ -90,7 +90,7 @@ void [model, adapter];
     assert.ok(inputs.every((input) => !input.includes('/internal/' + other + '/')), other + ' leaked into ' + mode);
   }
   assert.ok(inputs.every((input) => !/\/internal\/(redis|memory|vercel)\/|\/server[^/]*\.js$/.test(input)));
-  assert.doesNotMatch(outputFiles[0].text, /rtc\.live\.cloudflare\.com|CLOUDFLARE_TURN_KEY_SECRET/);
+  assert.doesNotMatch(outputFiles[0].text, /rtc\.live\.cloudflare\.com|CLOUDFLARE_TURN_KEY_SECRET|TURNIX_API_TOKEN|turnix\.io\/api\/v1\/credentials/);
   if (mode === 'core') assert.ok(inputs.every((input) => !input.includes('/internal/signaling/')));
   const serverSubpaths = Object.entries(manifest.exports).filter(([, entry]) => entry.node).map(([key]) => key.slice(1));
   for (const subpath of serverSubpaths) {

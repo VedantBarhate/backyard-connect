@@ -3,10 +3,10 @@ import process from 'node:process';
 import { setTimeout as delay } from 'node:timers/promises';
 import { launchBrowser } from './browser-launch.mjs';
 import { decodeSmartRoomCode, encodeSmartRoomCode } from '@backyard-connect/federation';
-import { MANAGED_TURN_TLS, MANAGED_TURN_UDP } from '@backyard-connect/signaling';
 import { serveFederationPair } from '../examples/federation-demo/serve.mjs';
 
 const passphrases = ['fixture alpha owner passphrase', 'fixture bravo owner passphrase'];
+const turnUrls = ['turn:us-west.turnix.io:3478?transport=udp', 'turns:us-west.turnix.io:443?transport=tcp'];
 let turnOnline = true;
 let turnGrants = 0;
 const demo = await serveFederationPair({
@@ -14,7 +14,7 @@ const demo = await serveFederationPair({
   issueTurn: async () => {
     turnGrants++;
     if (!turnOnline) throw new Error('fixture provider failure');
-    return { iceServers: [{ urls: [MANAGED_TURN_UDP, MANAGED_TURN_TLS], username: 'fixture', credential: 'fixture' }] };
+    return { iceServers: [{ urls: turnUrls, username: 'fixture', credential: 'fixture' }] };
   },
 });
 const [a, b] = demo.instances;
@@ -119,7 +119,7 @@ try {
   assert.equal(turnGrants, 2, 'Both seats obtained their own TURN grant');
   await Promise.all([owner, joining].map((page) => output(page, 'Connection path', 'Direct WebRTC')));
   for (const page of [owner, joining]) {
-    assert.deepEqual(await page.evaluate(() => globalThis.demoTurnUrls[0]), [MANAGED_TURN_UDP, MANAGED_TURN_TLS]);
+    assert.deepEqual(await page.evaluate(() => globalThis.demoTurnUrls[0]), turnUrls);
   }
   assert.equal(new globalThis.URL(owner.url()).origin, a.origin);
   assert.equal(new globalThis.URL(joining.url()).origin, b.origin);

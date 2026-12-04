@@ -103,17 +103,13 @@ The simplified mode derives its stable verifier salt and guest key from the serv
 
 ### Managed TURN
 
-1. In Cloudflare, open **Realtime ? TURN Server** and create a TURN key. Save its key ID and secret. [Cloudflare TURN credentials](https://developers.cloudflare.com/realtime/turn/generate-credentials/)
-2. In your existing Vercel project, add both values as server-only **Production** environment variables and redeploy.
+Choose a TURN provider for each hosting project. Add its credentials as server-only **Production** environment variables to the existing Vercel project, then redeploy.
 
-   | Variable | Value |
-   | --- | --- |
-   | `CLOUDFLARE_TURN_KEY_ID` | The Cloudflare TURN key ID |
-   | `CLOUDFLARE_TURN_KEY_SECRET` | The Cloudflare TURN key secret, also called the TURN key API token |
+**Turnix.** In the [Turnix dashboard](https://turnix.io/signup), create a project, then use **API Tokens** to create a project token. Set `TURNIX_API_TOKEN` to that value. Turnix chooses from the regions available to your plan based on the request from Vercel. [Turnix setup](https://turnix.io/docs/getting-started/quickstart) [Turnix regions](https://turnix.io/docs/concepts/regions)
 
-3. For Rooms, configure the single host project. For Federation, each person configures their own project if they want to create rooms with TURN. The creator's deployment provides both players' temporary credentials, so the guest can join a TURN-enabled room without configuring TURN on their deployment.
+**Cloudflare.** Create a TURN key in the Cloudflare Realtime dashboard and set both `CLOUDFLARE_TURN_KEY_ID` and `CLOUDFLARE_TURN_KEY_SECRET`. [Cloudflare TURN credentials](https://developers.cloudflare.com/realtime/turn/generate-credentials/)
 
-The existing deployment's server requests credentials directly from Cloudflare. Keep the long-lived key on the server. Browsers receive 30-minute credentials for TURN UDP and TLS over TCP port 443 and continue to try direct ICE paths. Both variables can be left unset for STUN-only deployments. Custom ICE servers remain available through the Core, Rooms and Federation peer options.
+For Rooms, configure the single host project. For Federation, each person configures their own project if they want to create TURN-enabled rooms. The creator's server requests 30-minute TURN credentials for both players. The server keeps the long-lived token private, and the browsers receive only the temporary UDP and TLS routes. Direct STUN remains available. When a Turnix token is set, the adapter chooses Turnix. Leave all provider variables unset for STUN-only deployments. Custom ICE servers remain available through the Core, Rooms and Federation peer options.
 
 ### Federation on Vercel
 
