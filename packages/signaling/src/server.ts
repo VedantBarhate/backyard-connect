@@ -3,12 +3,14 @@ import type { AtomicStore, Backend } from '@backyard-connect/core/server';
 import { signalMessageSchema } from '@backyard-connect/protocol';
 import { z } from 'zod';
 import { roomMailboxes } from './mailbox.js';
-import { generationSchema, JsonBodyTooLarge, MAILBOX_LIMIT, readBoundedJson, REQUEST_LIMIT, roomIdSchema } from './wire.js';
+import { generationSchema, JsonBodyTooLarge, MAILBOX_LIMIT, managedTurnSchema, readBoundedJson, REQUEST_LIMIT, roomIdSchema } from './wire.js';
+import type { ManagedTurn } from './wire.js';
 
 const roomId = { roomId: roomIdSchema };
 export const roomActions = [
   z.strictObject({ action: z.literal('sync'), ...roomId, generation: generationSchema, cursor: z.number().int().min(0).max(MAILBOX_LIMIT) }),
   z.strictObject({ action: z.literal('signal'), ...roomId, generation: generationSchema, message: signalMessageSchema }),
+  z.strictObject({ action: z.literal('turn'), ...roomId, generation: generationSchema }),
   z.strictObject({ action: z.literal('ready'), ...roomId, generation: generationSchema, ready: z.boolean() }),
   z.strictObject({ action: z.literal('restart'), ...roomId, generation: generationSchema }),
   z.strictObject({ action: z.literal('leave'), ...roomId }),
@@ -104,7 +106,9 @@ export function createOwnerSessionHttp(
   };
 }
 
-export function createRoomOperations(backend: Backend, store: AtomicStore, now: () => number) {
+export type TurnIssuer = () => Promise<ManagedTurn>;
+
+export function createRoomOperations(backend: Backend, store: AtomicStore, now: () => number, issueTurn?: TurnIssuer) {
   const mailboxes = roomMailboxes(store, now);
   const throttle = createHttpRateLimiter(store, now);
   return async (input: z.infer<typeof roomActionSchema>, token: string, guestOrigin?: string): Promise<Response> => {
@@ -118,7 +122,7 @@ export function createRoomOperations(backend: Backend, store: AtomicStore, now: 
         const batch = snapshot.room.guestPresent
           ? await mailboxes.read(snapshot, cursor)
           : { signals: [], nextCursor: 0, signalingExpired: false };
-        return json({ ...snapshot, ...batch });
+        return json({ ...snapshot, ...batch, ...(issueTurn ? { turnAvailable: true } : {}) });
       }
       case 'signal':
         if (!snapshot.room.guestPresent || input.generation !== snapshot.generation) throw new HttpFault(409, 'stale-generation');
@@ -128,13 +132,31 @@ export function createRoomOperations(backend: Backend, store: AtomicStore, now: 
         await throttle('rooms-signal', subject, 200);
         if (!await mailboxes.publish(snapshot, input.message)) throw new HttpFault(409, 'mailbox-closed');
         return json({ ok: true });
+      case 'turn': {
+        if (!issueTurn) throw new HttpFault(503, 'turn-unavailable');
+        if (!snapshot.room.guestPresent || input.generation !== snapshot.generation) throw new HttpFault(409, 'stale-generation');
+        await throttle('rooms-turn-seat', subject, 4);
+        await throttle('rooms-turn-deployment', 'all-rooms', 12);
+        let turn: ManagedTurn;
+        try {
+          turn = managedTurnSchema.parse(await issueTurn());
+        } catch {
+          throw new HttpFault(503, 'turn-unavailable');
+        }
+        const current = await backend.getRoomConnection(input.roomId, token);
+        if (!current.room.guestPresent || current.generation !== input.generation) throw new HttpFault(409, 'stale-generation');
+        return json(turn);
+      }
       case 'ready':
         await throttle('rooms-controls', subject, 60);
         await backend.setReady(input.roomId, token, input.ready, input.generation);
         return json(await backend.getRoomConnection(input.roomId, token));
       case 'restart':
         await throttle('rooms-controls', subject, 60);
-        return json(await backend.restartRoomConnection(input.roomId, token, input.generation));
+        return json({
+          ...await backend.restartRoomConnection(input.roomId, token, input.generation),
+          ...(issueTurn ? { turnAvailable: true } : {}),
+        });
       case 'leave':
         if (snapshot.seat === 'owner') await backend.closeRoom(token, input.roomId);
         else await backend.leaveGuest(input.roomId, token);

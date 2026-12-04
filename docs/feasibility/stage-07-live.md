@@ -46,7 +46,8 @@ To run the original Stage 1 hosted provider fixture as well, use the [two-origin
    ```
 
 2. For forced relay, set `BACKYARD_ICE_POLICY=relay` and provide a disposable TURN URI and credentials in `BACKYARD_ICE_SERVERS`. Run `pnpm probe:browser`. Verify that the sample is delivered and the selected pair is `relay / relay`. Repeat using TCP or a TLS TURN URI if supported by your provider and relevant to the network. See the [ICE configuration example](README.md#local-browser-and-ice).
-3. Record which tests used relay and which actually ran across devices and networks. A one-machine TURN check verifies the configured relay path. Cross-network application behavior is covered by the device runs above. Remove the ICE variables and revoke temporary TURN credentials when finished.
+3. For the managed TURN pilot, supply only `turn:turn.cloudflare.com:3478?transport=udp` for one probe and only `turns:turn.cloudflare.com:443?transport=tcp` for a separate probe. This distinguishes transports even when both selected candidates have type `relay`. See the [shared broker setup](../../examples/turn-broker/README.md) to verify automatic ICE selection in Rooms and Federation.
+4. Record which tests used relay and which actually ran across devices and networks. A one-machine TURN check verifies the configured relay path. Cross-network application behavior is covered by the device runs above. Remove the ICE variables and revoke temporary TURN credentials when finished.
 
 ## 4. Capture usage and shut down
 

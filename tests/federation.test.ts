@@ -1,7 +1,7 @@
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { createAdmissionRetryProof, createBackend, createGuestTokenKey, createPassphraseVerifier } from '@backyard-connect/core/server';
 import { createMemoryStore } from '@backyard-connect/memory';
-import { createJsonCaller } from '@backyard-connect/signaling';
+import { createJsonCaller, MANAGED_TURN_TLS, MANAGED_TURN_UDP } from '@backyard-connect/signaling';
 import { PROTOCOL_VERSION } from '@backyard-connect/protocol';
 import { decodeSmartRoomCode, encodeSmartRoomCode } from '@backyard-connect/federation';
 import { createFederationHandlers } from '@backyard-connect/federation/server';
@@ -88,7 +88,10 @@ beforeAll(async () => {
   };
   const baseA = { ...options, backend: backendA, store: storeA, origin: originA };
   const allowedRemoteOrigins = [originB, partner];
-  a = createFederationHandlers({ ...baseA, allowedRemoteOrigins });
+  a = createFederationHandlers({
+    ...baseA, allowedRemoteOrigins,
+    issueTurn: async () => ({ iceServers: [{ urls: [MANAGED_TURN_UDP, MANAGED_TURN_TLS], username: 'fixture', credential: 'fixture' }] }),
+  });
   upgradedA = createFederationHandlers({ ...baseA, allowedRemoteOrigins, appVersion: '2.0.0' });
   inviteOnlyA = createFederationHandlers(baseA);
   b = createFederationHandlers({ ...options, backend: backendB, store: storeB, origin: originB, allowedRemoteOrigins: [originA] });
@@ -114,6 +117,26 @@ function joinBody(invite: Awaited<ReturnType<typeof createInvite>>, proof = newP
 }
 
 describe('Federation HTTP boundary', () => {
+  it('issues managed TURN credentials only for the admitted origin and active generation', async () => {
+    const invitation = await createInvite();
+    const { roomId } = invitation;
+    expect((await localA({ action: 'turn', roomId, generation: 0 })).status).toBe(409);
+    const { token, generation, turnAvailable } = await (await remoteA(joinBody(invitation))).json();
+    expect(turnAvailable).toBe(true);
+    const turn = { action: 'turn', roomId, generation };
+    const headers = { Authorization: 'Bearer ' + token };
+    expect((await remoteA(turn)).status).toBe(401);
+    expect((await remoteA(turn, headers, partner)).status).toBe(401);
+    expect((await remoteA({ ...turn, generation: generation - 1 }, headers)).status).toBe(409);
+    const grant = await remoteA(turn, headers);
+    expect(grant.status).toBe(200);
+    expect(grant.headers.get('Cache-Control')).toBe('no-store');
+    expect((await grant.json()).iceServers[0].urls).toEqual([MANAGED_TURN_UDP, MANAGED_TURN_TLS]);
+    expect((await remoteA(turn, headers, originB, inviteOnlyA)).status).toBe(503);
+    expect((await remoteA({ action: 'leave', roomId }, headers)).status).toBe(200);
+    expect((await remoteA(turn, headers)).status).toBe(401);
+  });
+
   it('keeps owner authorization local and limits preflight and actual remote calls to configured origins', async () => {
     expect((await localA({ action: 'authorize' }, cookieB)).status).toBe(401);
     expect((await b.local(jsonRequest(originB, originB, { action: 'authorize' }, { Cookie: cookieB }))).status).toBe(200);

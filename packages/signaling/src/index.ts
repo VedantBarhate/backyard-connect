@@ -4,7 +4,7 @@ import type {
   SessionError, SignalingTransport, Unsubscribe,
 } from '@backyard-connect/core';
 import type { SignalMessage } from '@backyard-connect/protocol';
-import { readBoundedJson, roomSnapshotSchema, syncReplySchema } from './wire.js';
+import { managedTurnSchema, readBoundedJson, roomSnapshotSchema, syncReplySchema } from './wire.js';
 import type { RoomSnapshot, RoomView } from './wire.js';
 
 export * from './wire.js';
@@ -239,15 +239,27 @@ class BrowserRoom implements RoomSession {
         report(this.errorListeners, { code: 'signaling', message: 'signaling-window-expired' });
       }
     } else if (!this.wire && this.expiredGeneration !== snapshot.generation && snapshot.generationStartedAtMs !== null) {
-      this.attach(snapshot.generation);
+      void this.attach(snapshot.generation, snapshot.turnAvailable);
     }
     return true;
   }
 
-  private attach(generation: number) {
+  private async attach(generation: number, turnAvailable = false) {
     const wire = new AbortController();
     this.wire = wire;
     const { signal } = wire;
+    let iceServers = this.options.iceServers;
+    if (turnAvailable && this.options.iceTransportPolicy !== 'relay') {
+      try {
+        const raw = await this.request({
+          action: 'turn', roomId: this.snapshot.room.roomId, generation,
+        }, AbortSignal.any([signal, AbortSignal.timeout(6500)]));
+        iceServers = [...(iceServers ?? []), ...managedTurnSchema.parse(raw).iceServers];
+      } catch {
+        if (!signal.aborted) report(this.errorListeners, { code: 'transport', message: 'turn-unavailable' });
+      }
+    }
+    if (signal.aborted) return;
     const signaling: SignalingTransport = {
       subscribe: (listener) => {
         this.receive = listener;
@@ -256,7 +268,7 @@ class BrowserRoom implements RoomSession {
       send: (message) => this.publish(generation, message, signal),
     };
     try {
-      const peer = createPeer({ ...this.options, signaling });
+      const peer = createPeer({ ...this.options, signaling, ...(iceServers ? { iceServers } : {}) });
       this.peer = peer;
       peer.onMessage((payload, delivery) => { if (!signal.aborted) report(this.messageListeners, payload, delivery); });
       peer.onError((error) => { if (!signal.aborted) report(this.errorListeners, error); });
@@ -308,12 +320,12 @@ class BrowserRoom implements RoomSession {
         throw new this.ErrorClass('invalid-response', 502);
       }
       const reply = parsed.data;
-      if (this.apply(reply, reply.signalingExpired)) {
+      if (this.apply(reply, reply.signalingExpired) && (this.receive || !this.wire)) {
         this.cursor = reply.nextCursor;
         for (const signal of reply.signals) this.receive?.(signal);
       }
       this.failureDelay = 250;
-      const negotiating = this.peer && this.state === 'connecting';
+      const negotiating = this.wire && this.state === 'connecting';
       this.schedule(reply.signals.length >= 16 ? 50 : negotiating ? 250 : this.room.guestPresent ? 2000 : 1000);
     } catch (error) {
       if (this.life.signal.aborted) return;

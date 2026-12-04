@@ -3,6 +3,7 @@ import { createHash, hkdfSync } from 'node:crypto';
 import { isIP } from 'node:net';
 import { createBackend, createPassphraseVerifier } from '@backyard-connect/core/server';
 import { createRedisRestCommand, createRedisStore } from '@backyard-connect/redis';
+import { deploymentTurnIssuer } from './turn.js';
 
 export type VercelEnvironment = Readonly<Record<string, string | undefined>>;
 type Model = 'rooms' | 'federation';
@@ -54,7 +55,8 @@ export async function deploymentBackend(env: VercelEnvironment, origin: string, 
   const store = createRedisStore({ command: createRedisRestCommand({ url, token }), namespace });
   const credentials = await deploymentCredentials(env, token, JSON.stringify([project, namespace]), model);
   const backend = createBackend({ store, ...credentials });
-  return { backend, store, rateLimitSubject };
+  const issueTurn = deploymentTurnIssuer(env);
+  return { backend, store, rateLimitSubject, ...(issueTurn ? { issueTurn } : {}) };
 }
 
 function rateLimitSubject(request: Request): string {

@@ -56,13 +56,24 @@ async function checkIce(left, right) {
   }
   await right.evaluate(() => {
     globalThis.connection.addEventListener('datachannel', ({ channel }) => {
-      channel.addEventListener('message', ({ data }) => { globalThis.received = data; });
+      channel.addEventListener('message', ({ data }) => {
+        globalThis.received = data;
+        channel.send(data);
+      });
     });
   });
   await left.evaluate(() => {
     const channel = globalThis.connection.createDataChannel('probe');
     globalThis.channel = channel;
-    channel.addEventListener('open', () => channel.send('stage-1-probe'));
+    globalThis.roundTripMs = undefined;
+    let sentAt;
+    channel.addEventListener('open', () => {
+      sentAt = globalThis.performance.now();
+      channel.send('stage-1-probe');
+    });
+    channel.addEventListener('message', ({ data }) => {
+      if (data === 'stage-1-probe') globalThis.roundTripMs = globalThis.performance.now() - sentAt;
+    });
   });
   try {
     const offer = await gather(left, 'offer');
@@ -82,7 +93,10 @@ async function checkIce(left, right) {
     });
     assert.ok(types.every(Boolean), 'Unable to read the selected ICE pair');
     if (policy === 'relay') assert.deepEqual(types, ['relay', 'relay']);
-    process.stdout.write('WebRTC: exchanged sample text; ICE pair ' + types.join(' / ') + '\n');
+    await left.waitForFunction(() => Number.isFinite(globalThis.roundTripMs), undefined, { timeout: 15_000 });
+    const roundTripMs = await left.evaluate(() => globalThis.roundTripMs);
+    process.stdout.write('WebRTC: exchanged sample text; ICE pair ' + types.join(' / ') +
+      '; data-channel round trip ' + roundTripMs.toFixed(1) + ' ms\n');
   } finally {
     await Promise.all([
       left.evaluate(() => globalThis.connection.close()),

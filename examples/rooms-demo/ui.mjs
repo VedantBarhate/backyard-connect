@@ -18,6 +18,7 @@ export function mountRoomDemo(api, { federation = false } = {}) {
     'not-found': 'This room has ended.',
     'room-expired': 'This room has expired.',
     'signaling-window-expired': 'Connection setup expired. Select Reconnect to try again.',
+    'turn-unavailable': 'TURN is temporarily unavailable. Trying a direct connection.',
   };
   const notice = (message) => { byId('notice').textContent = message; };
 
@@ -53,9 +54,19 @@ export function mountRoomDemo(api, { federation = false } = {}) {
     if (active.seat === 'owner') owner = true;
     sessionStorage.setItem(STORAGE_KEY, JSON.stringify(access));
     byId('messages').replaceChildren();
+    const showIcePath = async (state) => {
+      const output = byId('ice-path');
+      output.textContent = '';
+      if (state !== 'connected') return;
+      const path = await active.getIcePath().catch(() => undefined);
+      if (path && session === active && active.state === 'connected') {
+        output.textContent = [path.localCandidateType, path.remoteCandidateType].includes('relay') ? 'TURN relay' : 'Direct WebRTC';
+      }
+    };
     active.onStateChange((state) => {
       if (session !== active) return;
       if (state === 'closed') forget();
+      void showIcePath(state);
       render();
     });
     active.onRoomChange(render);
@@ -69,6 +80,7 @@ export function mountRoomDemo(api, { federation = false } = {}) {
       list.append(item);
       if (list.childElementCount > 30) list.firstElementChild.remove();
     });
+    void showIcePath(active.state);
     render();
   }
 

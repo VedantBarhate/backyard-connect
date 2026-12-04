@@ -3,6 +3,7 @@ import {
   createHttpRateLimiter, createOwnerSessionHttp, createRoomOperations, errorResponse, guestBearer, HttpFault,
   json, localAuthActions, readBody, roomActions,
 } from '@backyard-connect/signaling/server';
+import type { TurnIssuer } from '@backyard-connect/signaling/server';
 import { roomIdSchema } from '@backyard-connect/signaling';
 import { z } from 'zod';
 import { formatInvitation, parseInvitation } from './wire.js';
@@ -23,10 +24,11 @@ export interface RoomsHandlerOptions {
   /** Supplied by the hosting adapter from trusted connection metadata. */
   rateLimitSubject: (request: Request) => string;
   now?: () => number;
+  issueTurn?: TurnIssuer;
 }
 
 /** One same-instance JSON endpoint. Hosting and credential storage stay in the caller. */
-export function createRoomsHandler({ backend, store, origin, rateLimitSubject, now = Date.now }: RoomsHandlerOptions) {
+export function createRoomsHandler({ backend, store, origin, rateLimitSubject, now = Date.now, issueTurn }: RoomsHandlerOptions) {
   const url = new URL(origin);
   const loopback = ['localhost', '127.0.0.1', '[::1]'].includes(url.hostname);
   if (url.origin !== origin || (url.protocol !== 'https:' && !(url.protocol === 'http:' && loopback))) {
@@ -34,7 +36,7 @@ export function createRoomsHandler({ backend, store, origin, rateLimitSubject, n
   }
   const secure = url.protocol === 'https:';
   const owner = createOwnerSessionHttp(backend, secure ? '__Host-backyard-owner' : 'backyard-owner-local', secure, now);
-  const operations = createRoomOperations(backend, store, now);
+  const operations = createRoomOperations(backend, store, now, issueTurn);
   const throttle = createHttpRateLimiter(store, now);
 
   return async function handleRooms(request: Request): Promise<Response> {
@@ -69,7 +71,7 @@ export function createRoomsHandler({ backend, store, origin, rateLimitSubject, n
           if (joined.status === 'occupied') throw new HttpFault(409, 'occupied');
           if (!('guestToken' in joined)) throw new HttpFault(404, 'invalid-invite');
           const snapshot = await backend.getRoomConnection(invitation.roomId, joined.guestToken);
-          return json({ ...snapshot, token: joined.guestToken }, joined.status === 'reserved' ? 201 : 200);
+          return json({ ...snapshot, token: joined.guestToken, ...(issueTurn ? { turnAvailable: true } : {}) }, joined.status === 'reserved' ? 201 : 200);
         }
         default: return await operations(input, request.headers.has('authorization') ? guestBearer(request) : owner.read(request));
       }

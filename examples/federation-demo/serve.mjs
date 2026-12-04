@@ -8,7 +8,7 @@ import { openDemoHost } from '../rooms-demo/host.mjs';
 import { federationDemo } from './config.mjs';
 
 export async function serveFederationPair({
-  passphrases, ports = [0, 0], versions = [federationDemo.appVersion, federationDemo.appVersion],
+  passphrases, ports = [0, 0], versions = [federationDemo.appVersion, federationDemo.appVersion], issueTurn,
 }) {
   if (passphrases[0] === passphrases[1]) throw new Error('Supply different owner passphrases for A and B');
   const verifiers = await Promise.all(passphrases.map(createPassphraseVerifier));
@@ -29,7 +29,7 @@ export async function serveFederationPair({
       const handlers = createFederationHandlers({
         backend: backends[i], store: stores[i], origin: host.url,
         appId: federationDemo.appId, appVersion: versions[i], allowLoopbackHttp: true,
-        rateLimitSubject: host.rateLimitSubject,
+        rateLimitSubject: host.rateLimitSubject, issueTurn,
       });
       host.install({
         assets: await roomAssets({ federation: true }),

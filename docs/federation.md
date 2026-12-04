@@ -37,7 +37,7 @@ Deploy the module on each origin with its own owner verifier, credential key and
 2. Connect a separate Upstash database to each project through Vercel Marketplace. Set a different `BACKYARD_OWNER_PASSPHRASE` in each project's Production environment and deploy. The app uses the bundled demo identity, its own production domain, and invite-based discovery.
 3. Open both stable production domains, sign in locally, create a room on either deployment, then paste its Smart Room Code on the other. See the [live deployment checklist](feasibility/stage-07-live.md#1-prepare-the-three-test-apps) for the remaining checks.
 
-Hosted Federation demo builds use Google's public STUN server at `stun:stun.l.google.com:19302` by default. `BACKYARD_FEDERATION_STUN_URLS` can override it with a comma-separated list of STUN URLs. Some network pairs need TURN even when STUN is available. [WebRTC peer connections](https://webrtc.org/getting-started/peer-connections)
+Hosted Federation demo builds use Google's public STUN server at `stun:stun.l.google.com:19302` by default. `BACKYARD_FEDERATION_STUN_URLS` can override it with a comma-separated list of STUN URLs. Some network pairs need TURN even when STUN is available. The [shared TURN broker](../examples/turn-broker/README.md) can supply temporary credentials to both seats through the creator's deployment. [WebRTC peer connections](https://webrtc.org/getting-started/peer-connections)
 
 For your own application, see the [SDK deployment settings](sdk.md#federation-on-vercel). The CLI-generated standalone demo remains available for worker timing and response-header checks.
 

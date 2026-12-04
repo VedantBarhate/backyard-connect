@@ -101,6 +101,10 @@ Connect an Upstash database in Vercel Marketplace and add `BACKYARD_OWNER_PASSPH
 
 The simplified mode derives its stable verifier salt and guest key from the server-only Redis token and deployment scope. Rotating the Redis token in this mode invalidates owner and guest sessions. Changing the passphrase invalidates owner sessions. To switch an existing deployment to the simplified mode, set the passphrase and remove both explicit credential variables, then redeploy and have both participants sign in or join again. Keep application credentials and Redis tokens out of browser bundles, Git, and logs.
 
+### Managed TURN
+
+The Vercel adapters can read `BACKYARD_TURN_BROKER_URL` server-side on Production. For the bundled demos, the operator can publish the shared public endpoint once in [turn-config.mjs](../examples/rooms-demo/turn-config.mjs). The [broker guide](../examples/turn-broker/README.md) covers approval of participating Vercel projects and Cloudflare provisioning. The broker returns temporary credentials for TURN UDP and TLS over TCP port 443. Core and the Rooms and Federation peer options continue to support custom ICE configuration. The managed credential path retains direct STUN candidates and respects explicit TURN-only peer settings.
+
 ### Federation on Vercel
 
 The [prepared test demos](feasibility/stage-07-live.md#1-prepare-the-three-test-apps) supply the app ID and app version and use invite-based admission. For your own application, supply those values in its server configuration or use the Production environment variables below.

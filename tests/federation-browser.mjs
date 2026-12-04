@@ -1,11 +1,22 @@
 import assert from 'node:assert/strict';
 import process from 'node:process';
+import { setTimeout as delay } from 'node:timers/promises';
 import { launchBrowser } from './browser-launch.mjs';
 import { decodeSmartRoomCode, encodeSmartRoomCode } from '@backyard-connect/federation';
+import { MANAGED_TURN_TLS, MANAGED_TURN_UDP } from '@backyard-connect/signaling';
 import { serveFederationPair } from '../examples/federation-demo/serve.mjs';
 
 const passphrases = ['fixture alpha owner passphrase', 'fixture bravo owner passphrase'];
-const demo = await serveFederationPair({ passphrases });
+let turnOnline = true;
+let turnGrants = 0;
+const demo = await serveFederationPair({
+  passphrases,
+  issueTurn: async () => {
+    turnGrants++;
+    if (!turnOnline) throw new Error('fixture provider failure');
+    return { iceServers: [{ urls: [MANAGED_TURN_UDP, MANAGED_TURN_TLS], username: 'fixture', credential: 'fixture' }] };
+  },
+});
 const [a, b] = demo.instances;
 const pageErrors = [];
 let browser;
@@ -17,9 +28,13 @@ async function open(origin) {
   await page.addInitScript(() => {
     const Peer = globalThis.RTCPeerConnection;
     globalThis.demoPeers = [];
+    globalThis.demoTurnUrls = [];
     globalThis.RTCPeerConnection = class extends Peer {
       constructor(config) {
-        super(config);
+        const servers = config?.iceServers ?? [];
+        const turn = servers.filter(({ urls }) => [urls].flat().some((url) => /^turns?:/.test(url)));
+        super({ ...config, iceServers: servers.filter((entry) => !turn.includes(entry)) });
+        globalThis.demoTurnUrls.push(turn.flatMap(({ urls }) => urls));
         globalThis.demoPeers.push(this);
       }
     };
@@ -64,6 +79,11 @@ try {
   assert.notEqual(a.store, b.store);
   browser = await launchBrowser();
   const [owner, joining] = await Promise.all([open(a.origin), open(b.origin)]);
+  await joining.route(a.origin + '/api/federation/peer', async (route) => {
+    // Leave time for the creator's offer to reach the mailbox before the guest creates its peer.
+    if (turnOnline && route.request().postDataJSON()?.action === 'turn') await delay(800);
+    await route.continue();
+  });
   const remoteTraffic = [];
   joining.on('request', (request) => {
     if (request.url() === a.origin + '/api/federation/peer' && request.method() === 'POST') remoteTraffic.push(request);
@@ -96,6 +116,11 @@ try {
 
   await join(joining, code);
   await connected(owner, joining);
+  assert.equal(turnGrants, 2, 'Both seats obtained their own TURN grant');
+  await Promise.all([owner, joining].map((page) => output(page, 'Connection path', 'Direct WebRTC')));
+  for (const page of [owner, joining]) {
+    assert.deepEqual(await page.evaluate(() => globalThis.demoTurnUrls[0]), [MANAGED_TURN_UDP, MANAGED_TURN_TLS]);
+  }
   assert.equal(new globalThis.URL(owner.url()).origin, a.origin);
   assert.equal(new globalThis.URL(joining.url()).origin, b.origin);
   const firstJoin = remoteTraffic.find((request) => request.postDataJSON().action === 'join');
@@ -126,9 +151,14 @@ try {
   });
   assert.ok(ice.every(Boolean), 'Expected the selected ICE pair types');
 
+  turnOnline = false;
   await joining.reload();
   await connected(owner, joining);
   await owner.waitForFunction(() => globalThis.demoPeers.length === 2, undefined, { timeout: 8000 });
+  assert.deepEqual(await owner.evaluate(() => globalThis.demoTurnUrls.at(-1)), []);
+  assert.deepEqual(await joining.evaluate(() => globalThis.demoTurnUrls.at(-1)), []);
+  assert.equal(turnGrants, 4, 'A new generation requests fresh grants');
+  process.stdout.write('Managed TURN configuration reached both peers before ICE. A simulated broker outage recovered on the direct path.\n');
   await Promise.all([owner, joining].map((page) => output(page, 'Readiness', 'Waiting for readiness')));
   await send(joining, 'after remote recovery');
   await owner.getByText('after remote recovery', { exact: true }).waitFor();

@@ -24,7 +24,9 @@
     "@backyard-connect/core": "workspace:*",
     "@backyard-connect/rooms": "workspace:*",
     "@backyard-connect/federation": "workspace:*",
-    "@backyard-connect/redis": "workspace:*"
+    "@backyard-connect/redis": "workspace:*",
+    "@backyard-connect/signaling": "workspace:*",
+    "@vercel/oidc": "5.0.1"
   },
   "devDependencies": {
     "@types/node": "24.10.1"

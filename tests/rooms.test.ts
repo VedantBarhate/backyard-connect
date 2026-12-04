@@ -3,6 +3,7 @@ import { createAdmissionRetryProof, createBackend, createGuestTokenKey, createPa
 import { createMemoryStore } from '@backyard-connect/memory';
 import { PROTOCOL_VERSION } from '@backyard-connect/protocol';
 import { createRoomsHandler } from '@backyard-connect/rooms/server';
+import { MANAGED_TURN_TLS, MANAGED_TURN_UDP } from '@backyard-connect/signaling';
 
 const origin = 'https://rooms.example';
 const passphrase = 'Rooms integration fixture passphrase';
@@ -26,7 +27,10 @@ beforeAll(async () => {
     store, ownerPassphraseVerifier: await createPassphraseVerifier(passphrase), guestTokenKey: guestKey,
     now: () => now, policy: { invitationMs: 3000 },
   });
-  handler = createRoomsHandler({ backend, store, origin, now: () => now, rateLimitSubject: () => 'integration-test' });
+  handler = createRoomsHandler({
+    backend, store, origin, now: () => now, rateLimitSubject: () => 'integration-test',
+    issueTurn: async () => ({ iceServers: [{ urls: [MANAGED_TURN_UDP, MANAGED_TURN_TLS], username: 'fixture', credential: 'fixture' }] }),
+  });
   const fixture = await request({ action: 'login', passphrase });
   if (!fixture.ok) throw new Error('Could not authenticate the Rooms test fixture');
   cookie = fixture.headers.get('Set-Cookie')?.split(';')[0] ?? '';
@@ -45,6 +49,22 @@ async function join(code: string, proof = createAdmissionRetryProof()) {
 }
 
 describe('Rooms HTTP boundary', () => {
+  it('keeps TURN grants on the credentialed route and limits requests for each seat', async () => {
+    const room = await createRoom();
+    const { roomId } = room.room;
+    const { token, generation, turnAvailable } = await (await join(room.invitation.code)).json();
+    expect(turnAvailable).toBe(true);
+    const body = { action: 'turn', roomId, generation };
+    const headers = { Authorization: 'Bearer ' + token };
+    expect((await request(body)).status).toBe(401);
+    expect((await request(body, { ...headers, Origin: 'https://elsewhere.example' })).status).toBe(403);
+    const sync = await request({ action: 'sync', roomId, generation, cursor: 0 }, headers);
+    expect(await sync.json()).not.toHaveProperty('iceServers');
+    for (let index = 0; index < 4; index++) expect((await request(body, headers)).status).toBe(200);
+    expect((await request(body, headers)).status).toBe(429);
+    expect((await request(body, { Cookie: cookie })).status).toBe(200);
+  });
+
   it('rejects cross-origin access, missing credentials and oversized or invalid bodies', async () => {
     expect((await request({ action: 'create' }, { Origin: 'https://elsewhere.example' })).status).toBe(403);
     expect((await request({ action: 'create' })).status).toBe(401);

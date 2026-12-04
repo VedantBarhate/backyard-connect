@@ -3,3 +3,4 @@ packages:
   - adapters/*
   - examples/rooms-demo
   - examples/federation-demo
+  - examples/turn-broker

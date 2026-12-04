@@ -20,6 +20,7 @@ export interface RoomSnapshot {
   seat: 'owner' | 'guest';
   generation: number;
   generationStartedAtMs: number | null;
+  turnAvailable?: boolean | undefined;
 }
 
 export interface Invite {
@@ -44,12 +45,25 @@ const roomView = z.object({
 export const roomSnapshotSchema = z.object({
   room: roomView, seat: z.enum(['owner', 'guest']), generation: generationSchema,
   generationStartedAtMs: generationSchema.nullable(),
+  turnAvailable: z.boolean().optional(),
 });
 export const syncReplySchema = roomSnapshotSchema.extend({
   signals: z.array(signalMessageSchema).max(16),
   nextCursor: z.number().int().min(0).max(MAILBOX_LIMIT),
   signalingExpired: z.boolean(),
 });
+
+// Use only the two managed endpoints advertised to the browser. Custom ICE remains a peer option.
+export const MANAGED_TURN_UDP = 'turn:turn.cloudflare.com:3478?transport=udp';
+export const MANAGED_TURN_TLS = 'turns:turn.cloudflare.com:443?transport=tcp';
+export const managedTurnSchema = z.object({
+  iceServers: z.tuple([z.object({
+    urls: z.tuple([z.literal(MANAGED_TURN_UDP), z.literal(MANAGED_TURN_TLS)]),
+    username: z.string().min(1).max(512),
+    credential: z.string().min(1).max(512),
+  })]),
+});
+export type ManagedTurn = z.infer<typeof managedTurnSchema>;
 
 export class JsonBodyTooLarge extends Error {}
 

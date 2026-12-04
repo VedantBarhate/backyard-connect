@@ -5,6 +5,7 @@ import {
   createHttpRateLimiter, createOwnerSessionHttp, createRoomOperations, errorResponse, guestBearer, HttpFault,
   json, localAuthActions, readBody, roomActionSchema, roomActions,
 } from '@backyard-connect/signaling/server';
+import type { TurnIssuer } from '@backyard-connect/signaling/server';
 import { z } from 'zod';
 import { encodeSmartRoomCode, federationOrigin, inviteSchema } from './smart-code.js';
 
@@ -34,11 +35,12 @@ export interface FederationHandlerOptions {
   rateLimitSubject(request: Request): string;
   allowLoopbackHttp?: boolean;
   now?: () => number;
+  issueTurn?: TurnIssuer;
 }
 
 export function createFederationHandlers({
   backend, store, origin: inputOrigin, allowedRemoteOrigins, appId, appVersion,
-  rateLimitSubject, allowLoopbackHttp = false, now = Date.now,
+  rateLimitSubject, allowLoopbackHttp = false, now = Date.now, issueTurn,
 }: FederationHandlerOptions) {
   const origin = federationOrigin(inputOrigin, allowLoopbackHttp);
   const allowed = allowedRemoteOrigins && new Set(allowedRemoteOrigins.map((value) => federationOrigin(value, allowLoopbackHttp)));
@@ -47,7 +49,7 @@ export function createFederationHandlers({
   const secure = url.protocol === 'https:';
   const owner = createOwnerSessionHttp(backend,
     secure ? '__Host-backyard-federation-owner' : 'backyard-federation-owner-' + (url.port || '80'), secure, now);
-  const operations = createRoomOperations(backend, store, now);
+  const operations = createRoomOperations(backend, store, now, issueTurn);
   const throttle = createHttpRateLimiter(store, now);
 
   function invitation(roomId: string, data: { token: string; expiresAtMs: number }) {
@@ -104,7 +106,7 @@ export function createFederationHandlers({
         throw new HttpFault(409, joined.status);
       }
       const snapshot = await backend.getRoomConnection(roomId, joined.guestToken);
-      return json({ ...snapshot, token: joined.guestToken }, joined.status === 'reserved' ? 201 : 200);
+      return json({ ...snapshot, token: joined.guestToken, ...(issueTurn ? { turnAvailable: true } : {}) }, joined.status === 'reserved' ? 201 : 200);
     }
     const parsed = roomActionSchema.safeParse(input);
     if (!parsed.success) throw new HttpFault(400, 'invalid-input');

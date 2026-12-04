@@ -1,0 +1,5 @@
+{
+  "framework": null,
+  "buildCommand": "pnpm -w build",
+  "outputDirectory": "public"
+}

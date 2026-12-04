@@ -55,7 +55,7 @@ async function externalProject(mode, directory) {
   assert.equal(await realpath(installed), installed);
   const actualManifest = JSON.parse(await readFile(join(installed, 'package.json'), 'utf8'));
   assert.deepEqual(actualManifest, manifest);
-  assert.deepEqual(Object.keys(actualManifest.dependencies), ['zod']);
+  assert.deepEqual(Object.keys(actualManifest.dependencies).sort(), ['@vercel/oidc', 'zod']);
   assert.equal(Object.keys(actualManifest.exports).length, 10);
   await writeFile(join(directory, 'server-types.ts'), mode === 'core' ? `
 import { createBackend, type BackendOptions } from 'backyard-connect/core/server';
@@ -90,6 +90,7 @@ void [model, adapter];
     assert.ok(inputs.every((input) => !input.includes('/internal/' + other + '/')), other + ' leaked into ' + mode);
   }
   assert.ok(inputs.every((input) => !/\/internal\/(redis|memory|vercel)\/|\/server[^/]*\.js$/.test(input)));
+  assert.ok(inputs.every((input) => !input.includes('/@vercel/oidc/')), 'Vercel workload auth leaked into the browser bundle');
   if (mode === 'core') assert.ok(inputs.every((input) => !input.includes('/internal/signaling/')));
   const serverSubpaths = Object.entries(manifest.exports).filter(([, entry]) => entry.node).map(([key]) => key.slice(1));
   for (const subpath of serverSubpaths) {
