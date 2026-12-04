@@ -19,7 +19,7 @@
 
 ## Stage 7 carry-forward
 
-- Verify Vercel, hosted Upstash, external STUN and TURN, and separate-network paths. The [feasibility runbook](docs/feasibility/README.md) tracks the pending checks.
+- Verify Vercel, hosted Upstash, external STUN and TURN, and separate-network paths. See the [Stage 7 report](docs/stages/stage-07-report.md) for results and limitations.
 - Measure control-frame delay under application traffic before evaluating a dedicated control channel. Measure mailbox request count, Redis command and byte volume, and setup latency before optimizing storage or polling.
 
 [Project handoff](BACKYARD_CONTEXT.md)

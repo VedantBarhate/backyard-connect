@@ -1,6 +1,6 @@
 # Infrastructure feasibility checks
 
-Stage 7 is in progress. See the [live checklist](stage-07-live.md) for deployment and separate-device instructions, and the [Stage 7 report](../stages/stage-07-report.md) for measured evidence and pending checks.
+Stage 7 is complete. See the [Stage 7 report](../stages/stage-07-report.md) for results and skipped checks. The [live checklist](stage-07-live.md) remains available to reproduce the tests.
 
 The Stage 1 probe exchanges a fixed sample and uses a disposable token. The hosted fixture exercises Vercel Functions, Upstash's REST API, and a browser calling a second origin. It does not implement application signaling or production admission.
 
@@ -50,12 +50,12 @@ Upstash documents eventual consistency and separate read regions. Verify immedia
 
 Use the [Rooms deployment guide](../../examples/rooms-demo/README.md#deploy-one-vercel-project-with-upstash) for a single Vercel project and one Upstash primary. The same browser suite can target a disposable HTTPS instance. Record two independent browser contexts, owner login, guest access without a Vercel account, one guest seat, expired and replayed invitations, text and binary exchange, readiness, reconnect, and leave.
 
-Record deployment region, scrypt timing, ICE candidate types and network conditions, setup API request counts, and Redis command volume. Validate revocation across separate workers, any deployment-protection impact, and the local-versus-hosted differences. These hosted checks and the previous cross-origin, external STUN, forced TURN and cross-network checks remain pending.
+Record deployment region, scrypt timing, ICE candidate types and network conditions, setup API request counts, and Redis command volume. Validate revocation across separate workers, any deployment-protection impact, and the local-versus-hosted differences. See the Stage 7 report for the hosted Rooms, external ICE, and cross-network results.
 
 ## Stage 5 hosted Federation
 
-Pending for Stage 7. Run A and B on independent HTTPS origins with separate owner credentials and Upstash stores. Share a new Smart Room Code to connect the instances. Verify both users sign in locally, remain on their own sites, and exchange data after browser-direct CORS admission and signaling. Check preflight, credential omission, compatibility and expired/incompatible invites, cross-worker authorization and recovery, and the selected ICE paths across different networks. See the [Federation guide](../federation.md).
+To reproduce the hosted Federation check, run A and B on independent HTTPS origins with separate owner credentials and Upstash stores. Share a new Smart Room Code to connect the instances. Verify both users sign in locally, remain on their own sites, and exchange data after browser-direct CORS admission and signaling. Check preflight, credential omission, compatibility and expired/incompatible invites, cross-worker authorization and recovery, and the selected ICE paths across different networks. See the [Federation guide](../federation.md).
 
 ## Stage 6 deployment templates
 
-The SDK tarball and Vercel wrappers are exercised locally. During Stage 7, deploy fresh external applications based on the [Rooms and Federation templates](../../templates/README.md), using the packed SDK in each project's build context. Verify route resolution, managed configuration, cold starts, and Redis-backed authorization across workers. For Federation, use two independent deployments and Upstash stores and check preflight, remote admission, and browser signaling. The template installation and local stub checks leave all hosted, external ICE, and separate-network verification pending.
+The SDK tarball and Vercel wrappers are exercised locally. To verify custom template deployments, deploy fresh external applications based on the [Rooms and Federation templates](../../templates/README.md), using the packed SDK in each project's build context. Verify route resolution, managed configuration, cold starts, and Redis-backed authorization across workers. For Federation, use two independent deployments and Upstash stores and check preflight, remote admission, and browser signaling. The Stage 7 report distinguishes the local template checks from the hosted demo and external ICE results.
