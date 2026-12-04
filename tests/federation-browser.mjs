@@ -158,7 +158,7 @@ try {
   assert.deepEqual(await owner.evaluate(() => globalThis.demoTurnUrls.at(-1)), []);
   assert.deepEqual(await joining.evaluate(() => globalThis.demoTurnUrls.at(-1)), []);
   assert.equal(turnGrants, 4, 'A new generation requests fresh grants');
-  process.stdout.write('Managed TURN configuration reached both peers before ICE. A simulated broker outage recovered on the direct path.\n');
+  process.stdout.write('Managed TURN configuration reached both peers before ICE. A simulated TURN issuer outage recovered on the direct path.\n');
   await Promise.all([owner, joining].map((page) => output(page, 'Readiness', 'Waiting for readiness')));
   await send(joining, 'after remote recovery');
   await owner.getByText('after remote recovery', { exact: true }).waitFor();

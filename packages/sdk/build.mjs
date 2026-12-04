@@ -79,7 +79,7 @@ const manifest = {
   engines: { node: '24.x' },
   exports,
   files: files.sort(),
-  dependencies: { zod: '4.6.6', '@vercel/oidc': '5.0.1' },
+  dependencies: { zod: '4.6.6' },
 };
 await copyFile(join(root, 'LICENSE'), join(destination, 'LICENSE'));
 await copyFile(join(root, 'packages/sdk/README.md'), join(destination, 'README.md'));

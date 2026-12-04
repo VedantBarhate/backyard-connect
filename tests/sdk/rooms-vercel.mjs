@@ -14,8 +14,23 @@ const env = {
 };
 
 const values = new Map();
+const turnKeyId = 'a'.repeat(32);
+const turnKeySecret = 'fixture-secret-on-room-host';
+const turnUrls = ['turn:turn.cloudflare.com:3478?transport=udp', 'turns:turn.cloudflare.com:443?transport=tcp'];
+const turnGrant = { iceServers: [{ urls: turnUrls, username: 'fixture-temporary-user', credential: 'fixture-temporary-password' }] };
+let turnRequests = 0;
+let turnOnline = true;
 const fetch = globalThis.fetch;
 globalThis.fetch = async (url, options) => {
+  if (String(url).startsWith('https://rtc.live.cloudflare.com/')) {
+    turnRequests++;
+    assert.equal(String(url), 'https://rtc.live.cloudflare.com/v1/turn/keys/' + turnKeyId + '/credentials/generate-ice-servers');
+    assert.equal(options.headers.Authorization, 'Bearer ' + turnKeySecret);
+    assert.equal(options.redirect, 'error');
+    assert.deepEqual(JSON.parse(options.body), { ttl: 1800 });
+    return turnOnline ? globalThis.Response.json(turnGrant) :
+      globalThis.Response.json({ detail: 'private provider error' }, { status: 401 });
+  }
   assert.equal(String(url), env.KV_REST_API_URL + '/');
   assert.ok(['Bearer fixture-standard-token', 'Bearer rotated-fixture-token'].includes(options.headers.Authorization));
   return redisRestResponse(values, options, /^backyard:v1:rooms-[a-f0-9]{32}:/);
@@ -52,7 +67,30 @@ try {
   assert.equal(firstJoin.status, 201);
   const retry = await post(workerTwo, join);
   assert.equal(retry.status, 200);
-  assert.equal((await retry.json()).token, (await firstJoin.json()).token);
+  const access = await firstJoin.json();
+  assert.equal((await retry.json()).token, access.token);
+  assert.equal(access.turnAvailable, undefined);
+  const { room, generation, token } = access;
+  const sync = { action: 'sync', roomId: room.roomId, generation, cursor: 0 };
+  const turn = { action: 'turn', roomId: room.roomId, generation };
+  const guestHeaders = { authorization: 'Bearer ' + token };
+  const managed = createVercelRoomsHandler({
+    ...env, CLOUDFLARE_TURN_KEY_ID: turnKeyId, CLOUDFLARE_TURN_KEY_SECRET: turnKeySecret,
+  });
+  assert.equal((await post(workerOne, turn, { headers: guestHeaders })).status, 503);
+  assert.equal((await post(managed, turn)).status, 401);
+  assert.equal(turnRequests, 0);
+  const managedSync = await post(managed, sync, { headers: guestHeaders });
+  assert.equal((await managedSync.json()).turnAvailable, true);
+  const issued = await post(managed, turn, { headers: guestHeaders });
+  assert.equal(issued.status, 200);
+  assert.equal(issued.headers.get('cache-control'), 'no-store');
+  assert.deepEqual(await issued.json(), turnGrant);
+  turnOnline = false;
+  const unavailable = await post(managed, turn, { headers: guestHeaders });
+  assert.equal(unavailable.status, 503);
+  assert.deepEqual(await unavailable.json(), { error: 'turn-unavailable' });
+  assert.equal(turnRequests, 2);
 
   const changedPassphrase = createVercelRoomsHandler({ ...env, BACKYARD_OWNER_PASSPHRASE: 'a new Rooms passphrase' });
   assert.equal((await post(changedPassphrase, { action: 'create' }, { headers: { cookie } })).status, 401);

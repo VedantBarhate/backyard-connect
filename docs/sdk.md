@@ -103,7 +103,17 @@ The simplified mode derives its stable verifier salt and guest key from the serv
 
 ### Managed TURN
 
-The Vercel adapters can read `BACKYARD_TURN_BROKER_URL` server-side on Production. For the bundled demos, the operator can publish the shared public endpoint once in [turn-config.mjs](../examples/rooms-demo/turn-config.mjs). The [broker guide](../examples/turn-broker/README.md) covers approval of participating Vercel projects and Cloudflare provisioning. The broker returns temporary credentials for TURN UDP and TLS over TCP port 443. Core and the Rooms and Federation peer options continue to support custom ICE configuration. The managed credential path retains direct STUN candidates and respects explicit TURN-only peer settings.
+1. In Cloudflare, open **Realtime ? TURN Server** and create a TURN key. Save its key ID and secret. [Cloudflare TURN credentials](https://developers.cloudflare.com/realtime/turn/generate-credentials/)
+2. In your existing Vercel project, add both values as server-only **Production** environment variables and redeploy.
+
+   | Variable | Value |
+   | --- | --- |
+   | `CLOUDFLARE_TURN_KEY_ID` | The Cloudflare TURN key ID |
+   | `CLOUDFLARE_TURN_KEY_SECRET` | The Cloudflare TURN key secret, also called the TURN key API token |
+
+3. For Rooms, configure the single host project. For Federation, each person configures their own project if they want to create rooms with TURN. The creator's deployment provides both players' temporary credentials, so the guest can join a TURN-enabled room without configuring TURN on their deployment.
+
+The existing deployment's server requests credentials directly from Cloudflare. Keep the long-lived key on the server. Browsers receive 30-minute credentials for TURN UDP and TLS over TCP port 443 and continue to try direct ICE paths. Both variables can be left unset for STUN-only deployments. Custom ICE servers remain available through the Core, Rooms and Federation peer options.
 
 ### Federation on Vercel
 
