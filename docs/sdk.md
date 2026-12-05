@@ -4,6 +4,10 @@
 
 Use Node.js 24 and ES modules. Install the SDK in the repository for the app you are building.
 
+### Install from GitHub Releases
+
+Use the [versioned install command in the README](../README.md#add-the-sdk-to-your-app), or download the `.tgz` SDK asset from the [prerelease](https://github.com/VedantBarhate/backyard-connect/releases/tag/v0.1.0-alpha.0) and install it from a local file as shown below. Commit your app's dependency manifest and lockfile. For a local file dependency, include the `.tgz` in the app's build context.
+
 ### Build from source
 
 Run these commands in the Backyard Connect checkout.
@@ -18,10 +22,6 @@ The archive is written to `dist/`. Copy it into your application repository and 
 ```sh
 npm install ./backyard-connect-0.1.0-alpha.0.tgz
 ```
-
-### Install a GitHub Release asset
-
-When a release provides an SDK archive, download the versioned `backyard-connect-*.tgz` asset and install it with the same command using its filename. Use the SDK asset listed under the release, since GitHub's automatic source archives contain the repository source. Commit the application dependency and lockfile. If your dependency uses a relative file, include the `.tgz` in the app's build context.
 
 Type declarations are included. For TypeScript, use NodeNext resolution in Node applications or Bundler resolution in browser projects. Use the DOM library when type-checking browser code and `@types/node@24` for Node projects.
 

@@ -12,7 +12,13 @@ Backyard Connect is a TypeScript SDK for building two-player browser games and o
 
 ## Add the SDK to your app
 
-Use Node.js 24 to build and run the server-side tooling. Follow the [SDK quickstart](docs/sdk.md#install-in-an-application-repository) to pack the current source and install the SDK in your application repository. Choose a browser entry point above and, for Rooms or Federation, add the corresponding server handlers. Your app defines its UI, game rules, and state synchronization.
+Use Node.js 24 and run this in your application repository to install the [GitHub prerelease](https://github.com/VedantBarhate/backyard-connect/releases/tag/v0.1.0-alpha.0).
+
+```sh
+npm install https://github.com/VedantBarhate/backyard-connect/releases/download/v0.1.0-alpha.0/backyard-connect-0.1.0-alpha.0.tgz
+```
+
+Follow the [SDK quickstart](docs/sdk.md) for examples and [source build instructions](docs/sdk.md#build-from-source). Choose a browser entry point above and, for Rooms or Federation, add the corresponding server handlers. Your app defines its UI, game rules, and state synchronization.
 
 Use the [Vercel templates](templates/README.md) to add the API routes to your app. The [self-hosting guide](docs/self-hosting.md) explains what to include in your app's README so players can fork **your app's repository** and deploy it. The app's dependency and lockfile let Vercel install the SDK as part of the build.
 
