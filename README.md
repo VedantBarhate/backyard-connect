@@ -1,40 +1,32 @@
 # Backyard Connect
 
-Backyard Connect is a self-hostable TypeScript toolkit in development for private, real-time communication between two browsers. Its architecture uses WebRTC data channels to carry application messages.
+Backyard Connect is a TypeScript SDK for building two-player browser games and other two-peer apps. It provides WebRTC data channels for text, JSON, and binary messages, with optional room admission and signaling that you host alongside your app.
 
-- **Core** provides peer transport for applications that supply their own signaling.
-- **Rooms** lets an owner invite a guest to a private room on one deployment.
-- **Federation** lets users on independently hosted deployments connect using a Smart Room Code.
+## Choose a connection model
 
-Application developers choose the connection module that fits their app. The design supports independent hosting without a central Backyard-operated service.
+| Module | Use it when | Browser import |
+| --- | --- | --- |
+| **Core** | Your app already has a way to exchange connection information. Core can run without a Backyard backend or database. | `backyard-connect/core` |
+| **Rooms** | One person hosts the app and invites a guest to that deployment. | `backyard-connect/rooms` |
+| **Federation** | Both people host their own copy of the app and connect using a Smart Room Code. | `backyard-connect/federation` |
 
-## Development
+## Add the SDK to your app
 
-Use the Node.js version in [.node-version](.node-version) and the pnpm version in [package.json](package.json).
+Use Node.js 24 to build and run the server-side tooling. Follow the [SDK quickstart](docs/sdk.md#install-in-an-application-repository) to pack the current source and install the SDK in your application repository. Choose a browser entry point above and, for Rooms or Federation, add the corresponding server handlers. Your app defines its UI, game rules, and state synchronization.
 
-```sh
-pnpm install --frozen-lockfile
-pnpm check
-```
+Use the [Vercel templates](templates/README.md) to add the API routes to your app. The [self-hosting guide](docs/self-hosting.md) explains what to include in your app's README so players can fork **your app's repository** and deploy it. The app's dependency and lockfile let Vercel install the SDK as part of the build.
 
-`pnpm check` runs lint, the workspace build, type checks, and smoke tests. The workspace build generates the package exports used by the type checks and tests.
+## See how it works
 
-## Use the SDK in your app
+- [Minimal SDK examples](examples/sdk/README.md) show how to integrate Core, Rooms, and Federation in an app.
+- [Core demo](examples/basic-p2p/README.md) shows a standalone connection with manual signaling.
+- [Rooms demo](examples/rooms-demo/README.md) shows owner login, guest invitations, and automatic signaling on one deployment.
+- [Federation demo](docs/federation.md) shows how two independent deployments pair using a Smart Room Code.
 
-Run `pnpm pack:sdk` and install the generated tarball in your application repository. Import `backyard-connect/core`, `backyard-connect/rooms`, or `backyard-connect/federation` for the workflow you need. See the [SDK guide](docs/sdk.md) and [Vercel templates](templates/README.md).
+## Scope and support
 
-## Try the Core demo
+A session connects two online peers. Direct connections depend on both networks. Configure [TURN](docs/sdk.md#managed-turn) when a relay is needed. The [verification report](docs/stages/stage-07-report.md) records hosted results, relay latency, and skipped checks.
 
-Run `pnpm demo:p2p` and open the printed loopback URL in two browser tabs. Exchange the offer, answer, and ICE signals by copying the JSON between tabs, then send a message or measure a ping. The local server serves the demo assets. Signaling is manual and messages travel through WebRTC.
-
-See the [Core usage guide](examples/basic-p2p/README.md) for the full demo, signaling adapter, and browser test instructions.
-
-To try owner login, guest invitations, and automatic WebRTC signaling, use the [Rooms demo](examples/rooms-demo/README.md).
-
-To connect two independent local instances with a Smart Room Code, use the [Federation demo](docs/federation.md).
-
-For Node.js applications, the [Core backend guide](docs/backend.md) covers owner sessions, room admission, readiness, rate limits, and the memory and Redis adapters.
-
-See the [handoff](BACKYARD_CONTEXT.md), [architecture](ARCHITECTURE.md), [roadmap](ROADMAP.md), and [current progress](PROGRESS.md).
+Find implementation details in the [architecture](ARCHITECTURE.md), [protocol guide](docs/protocol.md), and [backend guide](docs/backend.md). For repository setup and tests, see [Contributing](CONTRIBUTING.md). See the [security policy](SECURITY.md) for vulnerability reports and the [changelog](CHANGELOG.md) for release changes.
 
 Licensed under the [MIT License](LICENSE).

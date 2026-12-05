@@ -2,18 +2,26 @@
 
 ## Install in an application repository
 
-Use Node 24 and ES modules. Run these commands in the Backyard Connect checkout to make the local SDK archive.
+Use Node.js 24 and ES modules. Install the SDK in the repository for the app you are building.
+
+### Build from source
+
+Run these commands in the Backyard Connect checkout.
 
 ```sh
 pnpm install --frozen-lockfile
 pnpm pack:sdk
 ```
 
-From a separate application repository, run `npm install /absolute/path/to/backyard-connect/dist/backyard-connect-0.1.0-alpha.0.tgz`. To make the dependency reproducible from another machine, copy the archive into the application repository or its build context and install that relative file.
+The archive is written to `dist/`. Copy it into your application repository and run the install there.
 
 ```sh
 npm install ./backyard-connect-0.1.0-alpha.0.tgz
 ```
+
+### Install a GitHub Release asset
+
+When a release provides an SDK archive, download the versioned `backyard-connect-*.tgz` asset and install it with the same command using its filename. Use the SDK asset listed under the release, since GitHub's automatic source archives contain the repository source. Commit the application dependency and lockfile. If your dependency uses a relative file, include the `.tgz` in the app's build context.
 
 Type declarations are included. For TypeScript, use NodeNext resolution in Node applications or Bundler resolution in browser projects. Use the DOM library when type-checking browser code and `@types/node@24` for Node projects.
 
@@ -86,7 +94,7 @@ Rooms and Federation return a `RoomSession` with readiness, room updates, reconn
 
 The Node handlers take standard `Request` objects and return `Response` objects. Supply the Core backend and its store to your handler, and derive the rate-limit subject from trusted hosting metadata. See the [Node backend guide](backend.md) for storage and credential APIs.
 
-The [Vercel templates](../templates/README.md) wire the Node handlers to Upstash REST. The Vercel adapter uses the platform's forwarded client address for rate limiting. Keep a configured Redis primary available to all workers for the instance.
+The [Vercel templates](../templates/README.md) wire the Node handlers to Upstash REST. The [self-hosting guide](self-hosting.md) describes what to put in your app's README so players can fork and deploy it. The Vercel adapter uses the platform's forwarded client address for rate limiting. Keep a configured Redis primary available to all workers for the instance.
 
 ### Rooms on Vercel
 
@@ -133,4 +141,4 @@ pnpm exec playwright install chromium
 pnpm test:sdk
 ```
 
-With locally installed Chrome or Edge, set `BACKYARD_BROWSER_CHANNEL` to `chrome` or `msedge`. The suite packs the SDK, installs it using npm in three independent temporary applications outside the repository, verifies types and bundler boundaries, and connects browser peers. The Vercel template wrappers are exercised locally. [Live verification remains pending for Stage 7](feasibility/README.md).
+With locally installed Chrome or Edge, set `BACKYARD_BROWSER_CHANNEL` to `chrome` or `msedge`. The suite packs the SDK, installs it using npm in three independent temporary applications outside the repository, verifies types and bundler boundaries, and connects browser peers. The Vercel template wrappers are exercised locally. See the [Stage 7 report](stages/stage-07-report.md) for live verification of the hosted demos and the checks that were skipped.
